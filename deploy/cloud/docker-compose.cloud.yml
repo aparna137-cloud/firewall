@@ -1,0 +1,10 @@
+# Cloud Deployment Override: multi-tenant cloud mode behind TLS load balancer
+services:
+  backend:
+    environment:
+      SENTINEL_DEPLOYMENT_MODE: cloud
+    deploy:
+      replicas: 2
+  gateway:
+    deploy:
+      replicas: 2

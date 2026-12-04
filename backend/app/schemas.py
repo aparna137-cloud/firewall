@@ -1,0 +1,124 @@
+"""Pydantic request and response schemas for SentinelWAF API."""
+
+from pydantic import BaseModel, Field
+
+
+class RegisterRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=100)
+    email: str = Field(..., min_length=5, max_length=200)
+    password: str = Field(..., min_length=8, max_length=128)
+    organization_name: str = Field(default="My Organization", min_length=2, max_length=120)
+    deployment_plan: str = Field(default="cloud", pattern="^(cloud|self-hosted)$")
+    seed_demo_data: bool = True
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str
+    reset_token: str
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=100)
+    organization_name: str | None = Field(default=None, min_length=2, max_length=120)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+class UserSecuritySettingsRequest(BaseModel):
+    two_factor_enabled: bool
+    session_timeout_minutes: int = Field(..., ge=15, le=1440)
+
+
+class WebsiteCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    domain: str = Field(..., min_length=3, max_length=255)
+    origin_url: str = Field(..., min_length=7, max_length=500)
+    protection_enabled: bool = True
+
+
+class WebsiteUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    origin_url: str | None = Field(default=None, min_length=7, max_length=500)
+    protection_enabled: bool | None = None
+    status: str | None = Field(default=None, pattern="^(active|paused|maintenance)$")
+
+
+class FirewallConfigUpdateRequest(BaseModel):
+    mode: str = Field(..., pattern="^(monitoring|blocking)$")
+    rate_limit_requests: int = Field(..., ge=5, le=100000)
+    rate_limit_window_seconds: int = Field(..., ge=10, le=3600)
+    ip_block_duration_seconds: int = Field(..., ge=30, le=86400)
+    ip_allowlist: list[str] = Field(default_factory=list)
+    ip_blocklist: list[str] = Field(default_factory=list)
+    ml_sensitivity: float = Field(..., ge=0.1, le=0.99)
+    auto_response_enabled: bool = True
+
+
+class FirewallRuleCreateRequest(BaseModel):
+    rule_code: str = Field(..., min_length=3, max_length=40)
+    name: str = Field(..., min_length=3, max_length=150)
+    category: str = Field(..., min_length=2, max_length=60)
+    pattern: str = Field(..., min_length=2, max_length=1000)
+    target_field: str = Field(default="any", pattern="^(any|uri|query|body|headers)$")
+    severity: str = Field(default="high", pattern="^(low|medium|high|critical)$")
+    description: str = Field(default="", max_length=500)
+
+
+class FirewallRuleToggleRequest(BaseModel):
+    enabled: bool
+
+
+class InspectionRequest(BaseModel):
+    website_domain: str = Field(default="shop.example.com")
+    source_ip: str = Field(default="203.0.113.10")
+    method: str = Field(default="GET")
+    endpoint: str = Field(default="/")
+    query: str = Field(default="")
+    headers: dict[str, str] = Field(default_factory=dict)
+    body: str = Field(default="")
+
+
+class GatewayEventIngestRequest(BaseModel):
+    org_id: int = 1
+    website_domain: str
+    source_ip: str
+    method: str
+    endpoint: str
+    attack_type: str
+    risk_level: str
+    risk_score: float
+    ml_anomaly_score: float = 0.0
+    matched_rule: str = ""
+    action_taken: str
+    false_positive_mitigated: bool = False
+    headers: dict[str, str] = Field(default_factory=dict)
+    snippet: str = ""
+
+
+class RecommendationDecisionRequest(BaseModel):
+    decision: str = Field(..., pattern="^(approve|reject)$")
+
+
+class AnalyzeRequestPayload(BaseModel):
+    method: str = "GET"
+    endpoint: str = "/"
+    query: str = ""
+    headers: dict[str, str] = Field(default_factory=dict)
+    body: str = ""
+    matched_rule_severity: str | None = None
+    rule_hit_count: int = 0
+    request_rate_ratio: float = 0.0
+    ml_sensitivity: float = 0.65

@@ -1,0 +1,8 @@
+# Self-Hosted Override: bind gateway & dashboard to local network with persistent self-hosted mode
+services:
+  backend:
+    environment:
+      SENTINEL_DEPLOYMENT_MODE: self-hosted
+  gateway:
+    ports:
+      - "80:8080"

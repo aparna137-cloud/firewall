@@ -1,0 +1,423 @@
+"""Database abstraction supporting PostgreSQL (production/Docker) and SQLite (local/test fallback)."""
+
+from contextlib import contextmanager
+import json
+import sqlite3
+import threading
+from typing import Any, Iterator
+
+from app.config import get_settings
+
+try:
+    import psycopg2
+    import psycopg2.extras
+except ImportError:  # pragma: no cover
+    psycopg2 = None
+
+
+_LOCK = threading.RLock()
+_SQLITE_MEM_CONN: sqlite3.Connection | None = None
+
+
+def is_postgres(database_url: str | None = None) -> bool:
+    """Return True if the configured database URL points to PostgreSQL."""
+    url = database_url or get_settings().database_url
+    return url.startswith("postgres://") or url.startswith("postgresql://")
+
+
+def _sqlite_path(database_url: str) -> str:
+    if database_url == "sqlite:///:memory:":
+        return ":memory:"
+    if database_url.startswith("sqlite:///"):
+        return database_url[len("sqlite:///") :]
+    return database_url
+
+
+class DBWrapper:
+    """Lightweight unified SQL wrapper for SQLite and PostgreSQL."""
+
+    def __init__(self, conn: Any, postgres: bool) -> None:
+        self.conn = conn
+        self.postgres = postgres
+
+    def _adapt_query(self, query: str) -> str:
+        if self.postgres:
+            return query.replace("?", "%s")
+        return query
+
+    def execute(self, query: str, params: tuple[Any, ...] | list[Any] = ()) -> Any:
+        adapted = self._adapt_query(query)
+        if self.postgres:
+            cur = self.conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+            cur.execute(adapted, params)
+            return cur
+        return self.conn.execute(adapted, params)
+
+    def fetchone(self, query: str, params: tuple[Any, ...] | list[Any] = ()) -> dict[str, Any] | None:
+        cur = self.execute(query, params)
+        row = cur.fetchone()
+        if row is None:
+            return None
+        return dict(row)
+
+    def fetchall(self, query: str, params: tuple[Any, ...] | list[Any] = ()) -> list[dict[str, Any]]:
+        cur = self.execute(query, params)
+        rows = cur.fetchall()
+        return [dict(r) for r in rows]
+
+    def insert_returning_id(self, query: str, params: tuple[Any, ...] | list[Any] = ()) -> int:
+        if self.postgres:
+            row = self.fetchone(f"{query} RETURNING id", params)
+            return int(row["id"])  # type: ignore[index]
+        cur = self.execute(query, params)
+        return int(cur.lastrowid)
+
+
+@contextmanager
+def get_db(database_url: str | None = None) -> Iterator[DBWrapper]:
+    """Yield a transactional database wrapper and commit or rollback automatically."""
+    url = database_url or get_settings().database_url
+    if is_postgres(url):
+        if psycopg2 is None:
+            raise RuntimeError("psycopg2 is required for PostgreSQL connections")
+        conn = psycopg2.connect(url)
+        try:
+            wrapper = DBWrapper(conn, postgres=True)
+            yield wrapper
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+    else:
+        path = _sqlite_path(url)
+        with _LOCK:
+            global _SQLITE_MEM_CONN
+            if path == ":memory:":
+                if _SQLITE_MEM_CONN is None:
+                    _SQLITE_MEM_CONN = sqlite3.connect(":memory:", check_same_thread=False)
+                    _SQLITE_MEM_CONN.row_factory = sqlite3.Row
+                    _SQLITE_MEM_CONN.execute("PRAGMA foreign_keys = ON")
+                conn = _SQLITE_MEM_CONN
+                close_conn = False
+            else:
+                conn = sqlite3.connect(path, check_same_thread=False)
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA foreign_keys = ON")
+                close_conn = True
+            try:
+                wrapper = DBWrapper(conn, postgres=False)
+                yield wrapper
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                if close_conn:
+                    conn.close()
+
+
+def reset_memory_db() -> None:
+    """Reset the shared in-memory SQLite connection (used in tests)."""
+    global _SQLITE_MEM_CONN
+    with _LOCK:
+        if _SQLITE_MEM_CONN is not None:
+            _SQLITE_MEM_CONN.close()
+            _SQLITE_MEM_CONN = None
+
+
+def init_db(database_url: str | None = None) -> None:
+    """Create all SentinelWAF tables if they do not exist."""
+    url = database_url or get_settings().database_url
+    pg = is_postgres(url)
+    pk = "SERIAL PRIMARY KEY" if pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    ts_default = "CURRENT_TIMESTAMP"
+
+    statements = [
+        f"""
+        CREATE TABLE IF NOT EXISTS organizations (
+            id {pk},
+            name TEXT NOT NULL,
+            plan TEXT NOT NULL DEFAULT 'cloud',
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS users (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            email TEXT NOT NULL UNIQUE,
+            full_name TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'admin',
+            permissions_json TEXT NOT NULL DEFAULT '["manage_websites","manage_firewall","view_reports","approve_rules"]',
+            two_factor_enabled INTEGER NOT NULL DEFAULT 0,
+            session_timeout_minutes INTEGER NOT NULL DEFAULT 480,
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS sessions (
+            id TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            ip_address TEXT NOT NULL DEFAULT '',
+            user_agent TEXT NOT NULL DEFAULT '',
+            is_revoked INTEGER NOT NULL DEFAULT 0,
+            expires_at INTEGER NOT NULL,
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            id {pk},
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            token_hash TEXT NOT NULL,
+            expires_at INTEGER NOT NULL,
+            used INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS websites (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            domain TEXT NOT NULL,
+            origin_url TEXT NOT NULL,
+            protection_enabled INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS firewall_configs (
+            id {pk},
+            org_id INTEGER NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
+            mode TEXT NOT NULL DEFAULT 'blocking',
+            rate_limit_requests INTEGER NOT NULL DEFAULT 60,
+            rate_limit_window_seconds INTEGER NOT NULL DEFAULT 60,
+            ip_block_duration_seconds INTEGER NOT NULL DEFAULT 300,
+            ip_allowlist_json TEXT NOT NULL DEFAULT '[]',
+            ip_blocklist_json TEXT NOT NULL DEFAULT '[]',
+            ml_sensitivity REAL NOT NULL DEFAULT 0.65,
+            auto_response_enabled INTEGER NOT NULL DEFAULT 1,
+            updated_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS firewall_rules (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            rule_code TEXT NOT NULL,
+            name TEXT NOT NULL,
+            category TEXT NOT NULL,
+            pattern TEXT NOT NULL,
+            target_field TEXT NOT NULL DEFAULT 'any',
+            severity TEXT NOT NULL DEFAULT 'high',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            is_custom INTEGER NOT NULL DEFAULT 0,
+            description TEXT NOT NULL DEFAULT '',
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS security_events (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            website_id INTEGER REFERENCES websites(id) ON DELETE SET NULL,
+            website_domain TEXT NOT NULL DEFAULT '',
+            source_ip TEXT NOT NULL,
+            method TEXT NOT NULL DEFAULT 'GET',
+            endpoint TEXT NOT NULL,
+            attack_type TEXT NOT NULL,
+            risk_level TEXT NOT NULL,
+            risk_score REAL NOT NULL DEFAULT 0,
+            ml_anomaly_score REAL NOT NULL DEFAULT 0,
+            matched_rule TEXT NOT NULL DEFAULT '',
+            action_taken TEXT NOT NULL,
+            false_positive_mitigated INTEGER NOT NULL DEFAULT 0,
+            sanitized_snippet TEXT NOT NULL DEFAULT '',
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS rule_recommendations (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            recommendation_type TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            proposed_payload_json TEXT NOT NULL,
+            risk_score REAL NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'pending',
+            reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            created_at TIMESTAMP DEFAULT {ts_default},
+            reviewed_at TIMESTAMP
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS attack_reports (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            period TEXT NOT NULL,
+            total_requests INTEGER NOT NULL,
+            blocked_requests INTEGER NOT NULL,
+            allowed_requests INTEGER NOT NULL,
+            top_attack_type TEXT NOT NULL DEFAULT 'None',
+            summary_json TEXT NOT NULL DEFAULT '{{}}',
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+    ]
+
+    with get_db(url) as db:
+        for stmt in statements:
+            db.execute(stmt)
+
+
+DEFAULT_OWASP_CRS_RULES = [
+    {
+        "rule_code": "CRS-942100",
+        "name": "SQL Injection Attack Detected (libinjection/keywords)",
+        "category": "SQL Injection",
+        "pattern": r"(?i)(\b(union\s+select|select\s+.*\s+from|insert\s+into|update\s+\w+\s+set|delete\s+from|drop\s+table|or\s+1\s*=\s*1|'\s*or\s*'1'\s*=\s*'1|--\s|;\s*drop)\b)",
+        "target_field": "any",
+        "severity": "critical",
+        "description": "Detects common SQL injection payloads across query parameters, headers, and request body.",
+    },
+    {
+        "rule_code": "CRS-941100",
+        "name": "XSS Attack Detected via Script or Event Handler",
+        "category": "XSS",
+        "pattern": r"(?i)(<\s*script\b|javascript:|on(error|load|click|mouseover)\s*=|<\s*iframe\b|document\.cookie)",
+        "target_field": "any",
+        "severity": "high",
+        "description": "Detects Cross-Site Scripting (XSS) tags, inline JavaScript URIs, and DOM event handlers.",
+    },
+    {
+        "rule_code": "CRS-932100",
+        "name": "Remote Code Execution / Command Injection",
+        "category": "RCE",
+        "pattern": r"(?i)(;\s*(cat|ls|id|whoami|uname|wget|curl|nc|bash|sh|powershell)\b|\$\([^)]+\)|`[^`]+`|\|\|\s*(sh|bash|cmd))",
+        "target_field": "any",
+        "severity": "critical",
+        "description": "Detects OS shell command injection and Remote Code Execution patterns.",
+    },
+    {
+        "rule_code": "CRS-930100",
+        "name": "Path Traversal / Local File Inclusion",
+        "category": "Path Traversal",
+        "pattern": r"(?i)(\.\./\.\./|\.\.\\\.\.\\|/etc/passwd|/etc/shadow|c:\\windows\\win\.ini)",
+        "target_field": "any",
+        "severity": "high",
+        "description": "Detects directory traversal attempts targeting sensitive server files.",
+    },
+    {
+        "rule_code": "CRS-920100",
+        "name": "Suspicious HTTP Method or Scanner User-Agent",
+        "category": "Suspicious HTTP",
+        "pattern": r"(?i)\b(sqlmap|nikto|nmap|masscan|acunetix|dirbuster|gobuster|wfuzz)\b",
+        "target_field": "headers",
+        "severity": "medium",
+        "description": "Detects automated vulnerability scanners and suspicious HTTP client signatures.",
+    },
+]
+
+
+def ensure_org_defaults(db: DBWrapper, org_id: int) -> None:
+    """Ensure default firewall config and OWASP CRS rules exist for an organization."""
+    org_exists = db.fetchone("SELECT id FROM organizations WHERE id = ?", (org_id,))
+    if not org_exists:
+        return
+
+    existing_cfg = db.fetchone("SELECT id FROM firewall_configs WHERE org_id = ?", (org_id,))
+    if not existing_cfg:
+        db.execute(
+            """
+            INSERT INTO firewall_configs (
+                org_id, mode, rate_limit_requests, rate_limit_window_seconds,
+                ip_block_duration_seconds, ip_allowlist_json, ip_blocklist_json,
+                ml_sensitivity, auto_response_enabled
+            ) VALUES (?, 'blocking', 60, 60, 300, '[]', '[]', 0.65, 1)
+            """,
+            (org_id,),
+        )
+
+    existing_rules = db.fetchone("SELECT id FROM firewall_rules WHERE org_id = ?", (org_id,))
+    if not existing_rules:
+        for rule in DEFAULT_OWASP_CRS_RULES:
+            db.execute(
+                """
+                INSERT INTO firewall_rules (
+                    org_id, rule_code, name, category, pattern, target_field,
+                    severity, enabled, is_custom, description
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?)
+                """,
+                (
+                    org_id,
+                    rule["rule_code"],
+                    rule["name"],
+                    rule["category"],
+                    rule["pattern"],
+                    rule["target_field"],
+                    rule["severity"],
+                    rule["description"],
+                ),
+            )
+
+
+def seed_initial_events_if_empty(db: DBWrapper, org_id: int) -> None:
+    """Seed one sample protected website and baseline traffic events for immediate dashboard visibility."""
+    site = db.fetchone("SELECT id, domain FROM websites WHERE org_id = ?", (org_id,))
+    if not site:
+        site_id = db.insert_returning_id(
+            """
+            INSERT INTO websites (org_id, name, domain, origin_url, protection_enabled, status)
+            VALUES (?, ?, ?, ?, 1, 'active')
+            """,
+            (org_id, "Demo Storefront", "shop.example.com", "https://origin-shop.example.com"),
+        )
+        domain = "shop.example.com"
+    else:
+        site_id = int(site["id"])
+        domain = str(site["domain"])
+
+    existing_event = db.fetchone("SELECT id FROM security_events WHERE org_id = ?", (org_id,))
+    if not existing_event:
+        sample_events = [
+            ("198.51.100.14", "GET", "/products?id=12", "None", "low", 8.0, 0.08, "", "allowed", 0, "GET /products?id=12"),
+            ("203.0.113.42", "GET", "/search?q=' OR '1'='1", "SQL Injection", "critical", 94.0, 0.91, "CRS-942100", "blocked", 0, "GET /search?q=' OR '1'='1"),
+            ("192.0.2.88", "POST", "/comments", "XSS", "high", 84.0, 0.79, "CRS-941100", "blocked", 0, "POST /comments <script>alert(1)</script>"),
+            ("198.51.100.99", "GET", "/api/ping?host=127.0.0.1;cat /etc/passwd", "RCE", "critical", 96.0, 0.95, "CRS-932100", "blocked", 0, "GET /api/ping?host=127.0.0.1;cat [REDACTED]"),
+            ("198.51.100.15", "POST", "/checkout", "None", "low", 12.0, 0.11, "", "allowed", 0, "POST /checkout"),
+        ]
+        for row in sample_events:
+            db.execute(
+                """
+                INSERT INTO security_events (
+                    org_id, website_id, website_domain, source_ip, method, endpoint,
+                    attack_type, risk_level, risk_score, ml_anomaly_score, matched_rule,
+                    action_taken, false_positive_mitigated, sanitized_snippet
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (org_id, site_id, domain, *row),
+            )
+
+    existing_rec = db.fetchone("SELECT id FROM rule_recommendations WHERE org_id = ?", (org_id,))
+    if not existing_rec:
+        db.execute(
+            """
+            INSERT INTO rule_recommendations (
+                org_id, title, recommendation_type, reason, proposed_payload_json, risk_score, status
+            ) VALUES (?, ?, ?, ?, ?, ?, 'pending')
+            """,
+            (
+                org_id,
+                "Block recurring SQLi source IP 203.0.113.42",
+                "block_ip",
+                "Intelligent Threat Detection flagged repeated high-risk SQL Injection probes from 203.0.113.42.",
+                json.dumps({"ip": "203.0.113.42"}),
+                94.0,
+            ),
+        )

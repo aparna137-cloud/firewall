@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sentinelwaf}
+      POSTGRES_USER: ${POSTGRES_USER:-sentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel_change_me}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sentinel} -d ${POSTGRES_DB:-sentinelwaf}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      SENTINEL_DEPLOYMENT_MODE: ${SENTINEL_DEPLOYMENT_MODE:-self-hosted}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:-sentinel_change_me}@postgres:5432/${POSTGRES_DB:-sentinelwaf}
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:-sentinelwaf-dev-secret-change-in-production}
+      GATEWAY_SHARED_KEY: ${GATEWAY_SHARED_KEY:-sentinel-gateway-internal-key}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  gateway:
+    build:
+      context: ./gateway
+    restart: unless-stopped
+    environment:
+      GATEWAY_LISTEN_ADDR: ":8080"
+      BACKEND_URL: http://backend:8000
+      GATEWAY_SHARED_KEY: ${GATEWAY_SHARED_KEY:-sentinel-gateway-internal-key}
+      REDIS_URL: redis:6379
+      DEFAULT_ORIGIN_URL: ${DEFAULT_ORIGIN_URL:-http://backend:8000}
+      SENTINEL_ORG_ID: "1"
+    depends_on:
+      - backend
+      - redis
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  postgres_data:

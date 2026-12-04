@@ -1,0 +1,21 @@
+# Environment & secrets
+.env
+
+# Large installers & Office temp files
+*.exe
+~$*
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.db
+*.sqlite3
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
