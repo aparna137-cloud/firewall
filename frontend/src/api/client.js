@@ -16,8 +16,10 @@ export async function apiRequest(path, { method = 'GET', body, token } = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const fallbackMsg =
-      res.status >= 500 && !data.detail
-        ? 'Backend server error or not reachable on port 8000. Ensure uvicorn is running in backend/.'
+      (res.status === 502 || res.status === 504) && !data.detail
+        ? 'Backend server is not reachable on port 8000. Ensure backend/uvicorn is running.'
+        : res.status >= 500 && !data.detail
+        ? 'Backend server error (500). Check backend logs with: docker compose logs backend'
         : `Request failed (${res.status})`;
     const err = new Error(data.detail || fallbackMsg);
     err.status = res.status;

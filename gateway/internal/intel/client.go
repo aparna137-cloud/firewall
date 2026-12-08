@@ -24,6 +24,7 @@ type GatewayConfig struct {
 	RateLimitWindowSeconds int             `json:"rate_limit_window_seconds"`
 	IPAllowlist            []string        `json:"ip_allowlist"`
 	IPBlocklist            []string        `json:"ip_blocklist"`
+	BlockedPorts           []int           `json:"blocked_ports"`
 	MLSensitivity          float64         `json:"ml_sensitivity"`
 	Websites               []WebsiteConfig `json:"websites"`
 }

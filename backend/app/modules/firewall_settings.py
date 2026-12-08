@@ -10,6 +10,7 @@ from app.db.database import ensure_org_defaults, get_db
 from app.modules.auth import get_current_user, require_permission
 from app.schemas import (
     FirewallConfigUpdateRequest,
+    FirewallModeUpdateRequest,
     FirewallRuleCreateRequest,
     FirewallRuleToggleRequest,
 )
@@ -27,8 +28,10 @@ def _serialize_config(cfg: dict[str, Any]) -> dict[str, Any]:
         "ip_block_duration_seconds": int(cfg["ip_block_duration_seconds"]),
         "ip_allowlist": json.loads(cfg.get("ip_allowlist_json") or "[]"),
         "ip_blocklist": json.loads(cfg.get("ip_blocklist_json") or "[]"),
+        "blocked_ports": json.loads(cfg.get("blocked_ports_json") or "[]"),
         "ml_sensitivity": float(cfg["ml_sensitivity"]),
         "auto_response_enabled": bool(cfg["auto_response_enabled"]),
+        "auto_ban_high_risk_ips": bool(cfg.get("auto_ban_high_risk_ips", 0)),
         "updated_at": str(cfg["updated_at"]),
     }
 
@@ -59,6 +62,7 @@ def update_firewall_settings(
     org_id = current_user["org_id"]
     allowlist = [ip.strip() for ip in payload.ip_allowlist if ip.strip()]
     blocklist = [ip.strip() for ip in payload.ip_blocklist if ip.strip()]
+    blocked_ports = sorted({int(p) for p in payload.blocked_ports if 1 <= int(p) <= 65535})
 
     with get_db() as db:
         ensure_org_defaults(db, org_id)
@@ -71,8 +75,10 @@ def update_firewall_settings(
                 ip_block_duration_seconds = ?,
                 ip_allowlist_json = ?,
                 ip_blocklist_json = ?,
+                blocked_ports_json = ?,
                 ml_sensitivity = ?,
                 auto_response_enabled = ?,
+                auto_ban_high_risk_ips = ?,
                 updated_at = CURRENT_TIMESTAMP
             WHERE org_id = ?
             """,
@@ -83,13 +89,36 @@ def update_firewall_settings(
                 payload.ip_block_duration_seconds,
                 json.dumps(allowlist),
                 json.dumps(blocklist),
+                json.dumps(blocked_ports),
                 payload.ml_sensitivity,
                 1 if payload.auto_response_enabled else 0,
+                1 if payload.auto_ban_high_risk_ips else 0,
                 org_id,
             ),
         )
         cfg = db.fetchone("SELECT * FROM firewall_configs WHERE org_id = ?", (org_id,))
     return {"config": _serialize_config(cfg)}  # type: ignore[arg-type]
+
+
+@router.patch("/mode")
+def switch_firewall_mode(
+    payload: FirewallModeUpdateRequest,
+    current_user: dict[str, Any] = Depends(require_permission("manage_firewall")),
+) -> dict[str, Any]:
+    """Quickly exchange firewall mode between blocking and monitoring without altering other settings."""
+    org_id = current_user["org_id"]
+    with get_db() as db:
+        ensure_org_defaults(db, org_id)
+        db.execute(
+            """
+            UPDATE firewall_configs
+            SET mode = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE org_id = ?
+            """,
+            (payload.mode, org_id),
+        )
+        cfg = db.fetchone("SELECT * FROM firewall_configs WHERE org_id = ?", (org_id,))
+    return {"mode": cfg["mode"], "config": _serialize_config(cfg)}  # type: ignore[index,arg-type]
 
 
 @router.post("/rules", status_code=status.HTTP_201_CREATED)

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from '../api/client';
 
-export function SettingsPage({ onModeChange }) {
+export function SettingsPage({ firewallMode, onModeChange }) {
   const [config, setConfig] = useState(null);
   const [rules, setRules] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
   const [allowlistText, setAllowlistText] = useState('');
   const [blocklistText, setBlocklistText] = useState('');
+  const [blockedPortsText, setBlockedPortsText] = useState('');
   const [newRule, setNewRule] = useState({
     rule_code: '',
     name: '',
@@ -28,13 +29,14 @@ export function SettingsPage({ onModeChange }) {
     setRules(fw.rules || []);
     setAllowlistText((fw.config.ip_allowlist || []).join(', '));
     setBlocklistText((fw.config.ip_blocklist || []).join(', '));
+    setBlockedPortsText((fw.config.blocked_ports || []).join(', '));
     setRecommendations(recs.recommendations || []);
     if (onModeChange) onModeChange(fw.config.mode);
   };
 
   useEffect(() => {
     loadAll().catch(() => {});
-  }, []);
+  }, [firewallMode]);
 
   const saveSettings = async (e) => {
     e.preventDefault();
@@ -48,8 +50,13 @@ export function SettingsPage({ onModeChange }) {
         ip_block_duration_seconds: Number(config.ip_block_duration_seconds),
         ip_allowlist: allowlistText.split(',').map((s) => s.trim()).filter(Boolean),
         ip_blocklist: blocklistText.split(',').map((s) => s.trim()).filter(Boolean),
+        blocked_ports: blockedPortsText
+          .split(',')
+          .map((s) => parseInt(s.trim(), 10))
+          .filter((n) => !Number.isNaN(n) && n >= 1 && n <= 65535),
         ml_sensitivity: Number(config.ml_sensitivity),
         auto_response_enabled: Boolean(config.auto_response_enabled),
+        auto_ban_high_risk_ips: Boolean(config.auto_ban_high_risk_ips),
       };
       const res = await apiRequest('/api/firewall/settings', { method: 'PUT', body: payload });
       setConfig(res.config);
@@ -171,7 +178,7 @@ export function SettingsPage({ onModeChange }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 text-xs">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 text-xs">
           <div>
             <label className="mb-1 block text-slate-400">IP Allowlist (comma-separated)</label>
             <input
@@ -182,14 +189,40 @@ export function SettingsPage({ onModeChange }) {
             />
           </div>
           <div>
-            <label className="mb-1 block text-slate-400">IP Blocklist (comma-separated)</label>
+            <label className="mb-1 block text-slate-400">IP / Domain Blocklist (comma-separated)</label>
             <input
               value={blocklistText}
               onChange={(e) => setBlocklistText(e.target.value)}
-              placeholder="203.0.113.42"
+              placeholder="203.0.113.42, google.com"
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
             />
           </div>
+          <div>
+            <label className="mb-1 block text-slate-400">Blocked Ports (comma-separated)</label>
+            <input
+              value={blockedPortsText}
+              onChange={(e) => setBlockedPortsText(e.target.value)}
+              placeholder="22, 3389, 9000"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-3 text-xs">
+          <label className="flex items-center gap-2.5 text-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(config.auto_ban_high_risk_ips)}
+              onChange={(e) => setConfig({ ...config, auto_ban_high_risk_ips: e.target.checked })}
+              className="h-4 w-4 rounded"
+            />
+            <span>
+              <strong>Auto-Ban High-Risk IPs Without Admin Approval</strong>
+              <span className="ml-2 text-slate-400">
+                (When checked, critical attacker IPs are added to the IP Blocklist automatically; when unchecked, they wait in the Admin Approval queue below.)
+              </span>
+            </span>
+          </label>
         </div>
       </form>
 
@@ -224,8 +257,16 @@ export function SettingsPage({ onModeChange }) {
                     </button>
                   </>
                 ) : (
-                  <span className="rounded-full bg-slate-800 px-3 py-1 uppercase text-slate-300">
-                    {rec.status}
+                  <span
+                    className={`rounded-full px-3 py-1 uppercase ${
+                      rec.status === 'auto_enforced'
+                        ? 'bg-cyan-500/15 text-cyan-300'
+                        : rec.status === 'approved'
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : 'bg-slate-800 text-slate-300'
+                    }`}
+                  >
+                    {rec.status === 'auto_enforced' ? 'Auto-Enforced' : rec.status}
                   </span>
                 )}
               </div>

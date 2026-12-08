@@ -37,3 +37,5 @@ Copy `.env.example` to `.env` and run:
   ```powershell
   docker compose -f docker-compose.yml -f deploy/cloud/docker-compose.cloud.yml up --build -d
   ```
+
+

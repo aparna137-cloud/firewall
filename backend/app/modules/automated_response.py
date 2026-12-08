@@ -51,10 +51,44 @@ def maybe_create_recommendation(
     source_ip: str,
     attack_type: str,
     threat_result: dict[str, Any],
+    auto_ban: bool = False,
 ) -> int | None:
-    """Queue a firewall recommendation requiring administrator approval before enforcement."""
+    """Queue a recommendation for admin approval, or auto-ban immediately when auto_ban is enabled."""
     rec = threat_result.get("recommendation")
     if not rec:
+        return None
+
+    ip_addr = source_ip.strip()
+    if auto_ban:
+        cfg = db.fetchone(
+            "SELECT ip_allowlist_json, ip_blocklist_json FROM firewall_configs WHERE org_id = ?",
+            (org_id,),
+        )
+        allowlist = json.loads(cfg.get("ip_allowlist_json") or "[]") if cfg else []
+        blocklist = json.loads(cfg.get("ip_blocklist_json") or "[]") if cfg else []
+        if ip_addr in allowlist:
+            return None
+        if ip_addr not in blocklist:
+            blocklist.append(ip_addr)
+            db.execute(
+                "UPDATE firewall_configs SET ip_blocklist_json = ?, updated_at = CURRENT_TIMESTAMP WHERE org_id = ?",
+                (json.dumps(blocklist), org_id),
+            )
+            return db.insert_returning_id(
+                """
+                INSERT INTO rule_recommendations (
+                    org_id, title, recommendation_type, reason, proposed_payload_json, risk_score, status, reviewed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 'auto_enforced', CURRENT_TIMESTAMP)
+                """,
+                (
+                    org_id,
+                    f"Auto-banned high-risk IP {ip_addr} ({attack_type})",
+                    rec.get("recommendation_type", "block_ip"),
+                    rec.get("reason", "Automatically enforced by Auto-Ban High-Risk IPs policy."),
+                    json.dumps({"ip": ip_addr, "attack_type": attack_type}),
+                    float(threat_result.get("risk_score", 0)),
+                ),
+            )
         return None
 
     existing = db.fetchone(
@@ -62,13 +96,13 @@ def maybe_create_recommendation(
         SELECT id FROM rule_recommendations
         WHERE org_id = ? AND status = 'pending' AND proposed_payload_json LIKE ?
         """,
-        (org_id, f'%"ip": "{source_ip}"%'),
+        (org_id, f'%"ip": "{ip_addr}"%'),
     )
     if existing:
         return None
 
-    title = f"Block high-risk IP {source_ip} ({attack_type})"
-    payload = {"ip": source_ip, "attack_type": attack_type}
+    title = f"Block high-risk IP {ip_addr} ({attack_type})"
+    payload = {"ip": ip_addr, "attack_type": attack_type}
     return db.insert_returning_id(
         """
         INSERT INTO rule_recommendations (

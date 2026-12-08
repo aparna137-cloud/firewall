@@ -200,8 +200,10 @@ def init_db(database_url: str | None = None) -> None:
             ip_block_duration_seconds INTEGER NOT NULL DEFAULT 300,
             ip_allowlist_json TEXT NOT NULL DEFAULT '[]',
             ip_blocklist_json TEXT NOT NULL DEFAULT '[]',
+            blocked_ports_json TEXT NOT NULL DEFAULT '[]',
             ml_sensitivity REAL NOT NULL DEFAULT 0.65,
             auto_response_enabled INTEGER NOT NULL DEFAULT 1,
+            auto_ban_high_risk_ips INTEGER NOT NULL DEFAULT 0,
             updated_at TIMESTAMP DEFAULT {ts_default}
         )
         """,
@@ -269,11 +271,48 @@ def init_db(database_url: str | None = None) -> None:
             created_at TIMESTAMP DEFAULT {ts_default}
         )
         """,
+        f"""
+        CREATE TABLE IF NOT EXISTS unified_security_configs (
+            id {pk},
+            org_id INTEGER NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
+            security_profile TEXT NOT NULL DEFAULT 'essential',
+            offline_mode_enabled INTEGER NOT NULL DEFAULT 1,
+            force_offline INTEGER NOT NULL DEFAULT 0,
+            ips_enabled INTEGER NOT NULL DEFAULT 1,
+            ips_sensitivity TEXT NOT NULL DEFAULT 'balanced',
+            vpn_enabled INTEGER NOT NULL DEFAULT 1,
+            vpn_subnet TEXT NOT NULL DEFAULT '10.8.0.0/24',
+            vpn_require_mfa INTEGER NOT NULL DEFAULT 1,
+            dns_shield_enabled INTEGER NOT NULL DEFAULT 1,
+            dns_doh_enabled INTEGER NOT NULL DEFAULT 1,
+            dns_blocked_domains_json TEXT NOT NULL DEFAULT '["malicious-c2.example","phish-login.test"]',
+            app_protection_enabled INTEGER NOT NULL DEFAULT 1,
+            pricing_tier TEXT NOT NULL DEFAULT 'community',
+            updated_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
     ]
 
     with get_db(url) as db:
         for stmt in statements:
             db.execute(stmt)
+
+    # Run each column migration in its own transaction so PostgreSQL never aborts subsequent statements.
+    migrations = [
+        ("unified_security_configs", "pricing_tier", "TEXT NOT NULL DEFAULT 'community'"),
+        ("unified_security_configs", "force_offline", "INTEGER NOT NULL DEFAULT 0"),
+        ("firewall_configs", "blocked_ports_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("firewall_configs", "auto_ban_high_risk_ips", "INTEGER NOT NULL DEFAULT 0"),
+    ]
+    for table, col, col_def in migrations:
+        try:
+            with get_db(url) as db:
+                if pg:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {col_def}")
+                else:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_def}")
+        except Exception:
+            pass
 
 
 DEFAULT_OWASP_CRS_RULES = [
@@ -281,7 +320,7 @@ DEFAULT_OWASP_CRS_RULES = [
         "rule_code": "CRS-942100",
         "name": "SQL Injection Attack Detected (libinjection/keywords)",
         "category": "SQL Injection",
-        "pattern": r"(?i)(\b(union\s+select|select\s+.*\s+from|insert\s+into|update\s+\w+\s+set|delete\s+from|drop\s+table|or\s+1\s*=\s*1|'\s*or\s*'1'\s*=\s*'1|--\s|;\s*drop)\b)",
+        "pattern": r"(?i)(\b(union\s+select|select\s+.*\s+from|insert\s+into|update\s+\w+\s+set|delete\s+from|drop\s+table|or\s+1\s*=\s*1)\b|'\s*or\s*['\"]?\w+['\"]?\s*=\s*['\"]?\w+|--\s|;\s*drop\b)",
         "target_field": "any",
         "severity": "critical",
         "description": "Detects common SQL injection payloads across query parameters, headers, and request body.",
@@ -365,6 +404,21 @@ def ensure_org_defaults(db: DBWrapper, org_id: int) -> None:
                     rule["description"],
                 ),
             )
+
+    existing_unified = db.fetchone("SELECT id FROM unified_security_configs WHERE org_id = ?", (org_id,))
+    if not existing_unified:
+        db.execute(
+            """
+            INSERT INTO unified_security_configs (
+                org_id, security_profile, offline_mode_enabled,
+                ips_enabled, ips_sensitivity,
+                vpn_enabled, vpn_subnet, vpn_require_mfa,
+                dns_shield_enabled, dns_doh_enabled,
+                dns_blocked_domains_json, app_protection_enabled, pricing_tier
+            ) VALUES (?, 'essential', 1, 1, 'balanced', 1, '10.8.0.0/24', 1, 1, 1, '["malicious-c2.example","phish-login.test"]', 1, 'community')
+            """,
+            (org_id,),
+        )
 
 
 def seed_initial_events_if_empty(db: DBWrapper, org_id: int) -> None:

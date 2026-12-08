@@ -48,11 +48,15 @@ def inspect_request_pipeline(
 
     allowlist = json.loads(cfg.get("ip_allowlist_json") or "[]") if cfg else []
     blocklist = json.loads(cfg.get("ip_blocklist_json") or "[]") if cfg else []
+    blocked_ports = [int(p) for p in json.loads(cfg.get("blocked_ports_json") or "[]")] if cfg else []
     limit = int(cfg["rate_limit_requests"]) if cfg else 60
     window = int(cfg["rate_limit_window_seconds"]) if cfg else 60
     block_dur = int(cfg["ip_block_duration_seconds"]) if cfg else 300
     mode = str(cfg["mode"]) if cfg else "blocking"
     ml_sensitivity = float(cfg["ml_sensitivity"]) if cfg else 0.65
+
+    port_blocked = payload.port is not None and int(payload.port) in blocked_ports
+    domain_blocked = domain in [b.lower() for b in blocklist]
 
     limiter = get_rate_limiter()
     rate_result = limiter.check_ip_and_rate(
@@ -64,6 +68,10 @@ def inspect_request_pipeline(
         allowlist=allowlist,
         blocklist=blocklist,
     )
+    if port_blocked or domain_blocked:
+        rate_result["allowed"] = False
+        rate_result["blocked_permanently"] = True
+        rate_result["reason"] = "blocked_port" if port_blocked else "blocked_destination"
 
     waf_result = evaluate_waf_rules(
         method=payload.method,
@@ -95,7 +103,11 @@ def inspect_request_pipeline(
         threat_result=threat_result,
     )
 
-    if rate_result.get("blocked_permanently"):
+    if port_blocked:
+        attack_type = f"Blocked Port ({payload.port})"
+    elif domain_blocked:
+        attack_type = f"Blocked Domain/IP ({domain})"
+    elif rate_result.get("blocked_permanently"):
         attack_type = "Blocked IP"
     elif rate_result.get("rate_limited"):
         attack_type = "Rate Limit"
@@ -139,6 +151,7 @@ def inspect_request_pipeline(
                 source_ip=payload.source_ip.strip(),
                 attack_type=attack_type,
                 threat_result=threat_result,
+                auto_ban=bool(cfg.get("auto_ban_high_risk_ips", 0)) and action in ("blocked", "rate_limited"),
             )
 
     return {
@@ -215,6 +228,7 @@ def gateway_sync_config(org_id: int = 1) -> dict[str, Any]:
         "ip_block_duration_seconds": int(cfg["ip_block_duration_seconds"]) if cfg else 300,
         "ip_allowlist": json.loads(cfg.get("ip_allowlist_json") or "[]") if cfg else [],
         "ip_blocklist": json.loads(cfg.get("ip_blocklist_json") or "[]") if cfg else [],
+        "blocked_ports": [int(p) for p in json.loads(cfg.get("blocked_ports_json") or "[]")] if cfg else [],
         "ml_sensitivity": float(cfg["ml_sensitivity"]) if cfg else 0.65,
         "websites": [
             {
@@ -264,17 +278,24 @@ def gateway_ingest_event(payload: GatewayEventIngestRequest) -> dict[str, Any]:
         )
         rec_id = None
         if payload.risk_score >= 85:
-            rec_id = maybe_create_recommendation(
-                db,
-                org_id=resolved_org_id,
-                source_ip=payload.source_ip,
-                attack_type=payload.attack_type,
-                threat_result={
-                    "risk_score": payload.risk_score,
-                    "recommendation": {
-                        "recommendation_type": "block_ip",
-                        "reason": f"Gateway detected high-risk {payload.attack_type} ({payload.matched_rule}).",
-                    },
-                },
+            cfg = db.fetchone(
+                "SELECT mode, auto_response_enabled, auto_ban_high_risk_ips FROM firewall_configs WHERE org_id = ?",
+                (resolved_org_id,),
             )
+            if not cfg or cfg.get("auto_response_enabled", 1):
+                rec_id = maybe_create_recommendation(
+                    db,
+                    org_id=resolved_org_id,
+                    source_ip=payload.source_ip,
+                    attack_type=payload.attack_type,
+                    threat_result={
+                        "risk_score": payload.risk_score,
+                        "recommendation": {
+                            "recommendation_type": "block_ip",
+                            "reason": f"Gateway detected high-risk {payload.attack_type} ({payload.matched_rule}).",
+                        },
+                    },
+                    auto_ban=bool(cfg and cfg.get("auto_ban_high_risk_ips", 0))
+                    and payload.action_taken in ("blocked", "rate_limited"),
+                )
     return {"event_id": event_id, "recommendation_created_id": rec_id}

@@ -63,8 +63,10 @@ class FirewallConfigUpdateRequest(BaseModel):
     ip_block_duration_seconds: int = Field(..., ge=30, le=86400)
     ip_allowlist: list[str] = Field(default_factory=list)
     ip_blocklist: list[str] = Field(default_factory=list)
+    blocked_ports: list[int] = Field(default_factory=list)
     ml_sensitivity: float = Field(..., ge=0.1, le=0.99)
     auto_response_enabled: bool = True
+    auto_ban_high_risk_ips: bool = False
 
 
 class FirewallRuleCreateRequest(BaseModel):
@@ -81,9 +83,14 @@ class FirewallRuleToggleRequest(BaseModel):
     enabled: bool
 
 
+class FirewallModeUpdateRequest(BaseModel):
+    mode: str = Field(..., pattern="^(monitoring|blocking)$")
+
+
 class InspectionRequest(BaseModel):
     website_domain: str = Field(default="shop.example.com")
     source_ip: str = Field(default="203.0.113.10")
+    port: int | None = None
     method: str = Field(default="GET")
     endpoint: str = Field(default="/")
     query: str = Field(default="")
@@ -122,3 +129,46 @@ class AnalyzeRequestPayload(BaseModel):
     rule_hit_count: int = 0
     request_rate_ratio: float = 0.0
     ml_sensitivity: float = 0.65
+
+
+class AiExplainRequest(BaseModel):
+    attack_type: str = "SQL Injection"
+    source_ip: str = "203.0.113.10"
+    endpoint: str = "/"
+    risk_level: str = "high"
+    risk_score: float = 80.0
+    action_taken: str = "blocked"
+    matched_rule: str = ""
+
+
+class AiAskRequest(BaseModel):
+    question: str = Field(..., min_length=2, max_length=500)
+
+
+class OneClickSecurityRequest(BaseModel):
+    preset: str = Field(default="essential", pattern="^(essential|strict|monitor)$")
+
+
+class UnifiedSecurityUpdateRequest(BaseModel):
+    ips_enabled: bool = True
+    ips_sensitivity: str = Field(default="balanced", pattern="^(low|balanced|high)$")
+    vpn_enabled: bool = True
+    vpn_subnet: str = Field(default="10.8.0.0/24", min_length=5, max_length=40)
+    vpn_require_mfa: bool = True
+    dns_shield_enabled: bool = True
+    dns_doh_enabled: bool = True
+    dns_blocked_domains: list[str] = Field(default_factory=list)
+    app_protection_enabled: bool = True
+    offline_mode_enabled: bool = True
+
+
+class DnsCheckRequest(BaseModel):
+    domain: str = Field(..., min_length=2, max_length=255)
+
+
+class OfflineModeRequest(BaseModel):
+    enabled: bool
+
+
+class SelectPlanRequest(BaseModel):
+    tier: str = Field(..., pattern="^(community|starter|business)$")

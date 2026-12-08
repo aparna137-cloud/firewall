@@ -22,13 +22,43 @@ def test_rate_limiting_monitoring_mode_custom_rules_and_admin_approval(client):
             "rate_limit_window_seconds": 60,
             "ip_block_duration_seconds": 120,
             "ip_allowlist": ["10.0.0.1"],
-            "ip_blocklist": [],
+            "ip_blocklist": ["blocked-dest.example"],
+            "blocked_ports": [9099],
             "ml_sensitivity": 0.65,
             "auto_response_enabled": True,
         },
         headers=headers,
     )
     assert cfg.status_code == 200
+    assert 9099 in cfg.json()["config"]["blocked_ports"]
+
+    port_block = client.post(
+        "/api/waf/inspect",
+        json={
+            "website_domain": "api.example.com",
+            "source_ip": "198.51.100.12",
+            "port": 9099,
+            "method": "GET",
+            "endpoint": "/",
+        },
+        headers=headers,
+    )
+    assert port_block.status_code == 200
+    assert port_block.json()["action_taken"] == "blocked"
+    assert "9099" in port_block.json()["attack_type"]
+
+    dest_block = client.post(
+        "/api/waf/inspect",
+        json={
+            "website_domain": "blocked-dest.example",
+            "source_ip": "198.51.100.13",
+            "method": "GET",
+            "endpoint": "/",
+        },
+        headers=headers,
+    )
+    assert dest_block.status_code == 200
+    assert dest_block.json()["action_taken"] == "blocked"
 
     custom = client.post(
         "/api/firewall/rules",
@@ -116,6 +146,15 @@ def test_rate_limiting_monitoring_mode_custom_rules_and_admin_approval(client):
     assert bypassed.json()["action_taken"] == "allowed"
     assert bypassed.json()["protection_enabled"] is False
 
+    # Quick mode exchange preserves other settings
+    sw = client.patch("/api/firewall/mode", json={"mode": "monitoring"}, headers=headers)
+    assert sw.status_code == 200
+    assert sw.json()["mode"] == "monitoring"
+    assert sw.json()["config"]["rate_limit_requests"] == 5
+    sw_back = client.patch("/api/firewall/mode", json={"mode": "blocking"}, headers=headers)
+    assert sw_back.status_code == 200
+    assert sw_back.json()["mode"] == "blocking"
+
     # Toggle custom rule off and delete it
     assert client.patch(f"/api/firewall/rules/{custom_id}", json={"enabled": False}, headers=headers).status_code == 200
     assert client.delete(f"/api/firewall/rules/{custom_id}", headers=headers).status_code == 200
@@ -130,6 +169,57 @@ def test_rate_limiting_monitoring_mode_custom_rules_and_admin_approval(client):
         rep = client.get(f"/api/reports?period={period}", headers=headers)
         assert rep.status_code == 200
         assert rep.json()["period"] == period
+
+    pdf_res = client.get("/api/reports/pdf?period=daily", headers=headers)
+    assert pdf_res.status_code == 200
+    assert pdf_res.headers["content-type"] == "application/pdf"
+    assert pdf_res.content.startswith(b"%PDF-")
+
+
+def test_auto_ban_high_risk_ips_without_approval(client):
+    reg = register_and_login(client, "autoban@test.com")
+    headers = {"Authorization": f"Bearer {reg['access_token']}"}
+
+    # Enable auto_ban_high_risk_ips
+    upd = client.put(
+        "/api/firewall/settings",
+        json={
+            "mode": "blocking",
+            "rate_limit_requests": 60,
+            "rate_limit_window_seconds": 60,
+            "ip_block_duration_seconds": 300,
+            "ip_allowlist": [],
+            "ip_blocklist": [],
+            "blocked_ports": [],
+            "ml_sensitivity": 0.65,
+            "auto_response_enabled": True,
+            "auto_ban_high_risk_ips": True,
+        },
+        headers=headers,
+    )
+    assert upd.status_code == 200
+    assert upd.json()["config"]["auto_ban_high_risk_ips"] is True
+
+    # Critical SQLi from 198.51.100.222 -> immediately auto-banned into ip_blocklist
+    res = client.post(
+        "/api/waf/inspect",
+        json={
+            "website_domain": "shop.example.com",
+            "source_ip": "198.51.100.222",
+            "method": "GET",
+            "endpoint": "/login",
+            "query": "user=' OR '1'='1",
+        },
+        headers=headers,
+    )
+    assert res.status_code == 200
+    assert res.json()["action_taken"] == "blocked"
+
+    cfg_after = client.get("/api/firewall/settings", headers=headers).json()["config"]
+    assert "198.51.100.222" in cfg_after["ip_blocklist"]
+
+    recs = client.get("/api/recommendations", headers=headers).json()["recommendations"]
+    assert any(r["status"] == "auto_enforced" for r in recs)
 
 
 def test_gateway_internal_endpoints(client):
