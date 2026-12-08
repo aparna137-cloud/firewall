@@ -436,7 +436,7 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
             </button>
           </form>
           {aiAnswer && (
-            <div className="rounded-lg border border-indigo-500/30 bg-indigo-950/30 p-3 text-xs text-slate-200">
+            <div className="whitespace-pre-line rounded-lg border border-indigo-500/30 bg-indigo-950/30 p-3 text-sm leading-6 text-slate-200">
               {aiAnswer}
             </div>
           )}

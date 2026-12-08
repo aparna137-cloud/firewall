@@ -17,16 +17,31 @@ type WebsiteConfig struct {
 	Status            string `json:"status"`
 }
 
+type WebControlConfig struct {
+	URLMode                   string   `json:"url_mode"`
+	URLWhitelist              []string `json:"url_whitelist"`
+	URLBlacklist              []string `json:"url_blacklist"`
+	BlockedCategories         []string `json:"blocked_categories"`
+	BlockedApps               []string `json:"blocked_apps"`
+	PhishingProtectionEnabled bool     `json:"phishing_protection_enabled"`
+	MalwareProtectionEnabled  bool     `json:"malware_protection_enabled"`
+	BlockDangerousDownloads   bool     `json:"block_dangerous_downloads"`
+	BlockedExtensions         []string `json:"blocked_extensions"`
+	MaxDownloadMB             int      `json:"max_download_mb"`
+	LimitStreaming            bool     `json:"limit_streaming"`
+}
+
 type GatewayConfig struct {
-	OrgID                  int             `json:"org_id"`
-	Mode                   string          `json:"mode"`
-	RateLimitRequests      int             `json:"rate_limit_requests"`
-	RateLimitWindowSeconds int             `json:"rate_limit_window_seconds"`
-	IPAllowlist            []string        `json:"ip_allowlist"`
-	IPBlocklist            []string        `json:"ip_blocklist"`
-	BlockedPorts           []int           `json:"blocked_ports"`
-	MLSensitivity          float64         `json:"ml_sensitivity"`
-	Websites               []WebsiteConfig `json:"websites"`
+	OrgID                  int              `json:"org_id"`
+	Mode                   string           `json:"mode"`
+	RateLimitRequests      int              `json:"rate_limit_requests"`
+	RateLimitWindowSeconds int              `json:"rate_limit_window_seconds"`
+	IPAllowlist            []string         `json:"ip_allowlist"`
+	IPBlocklist            []string         `json:"ip_blocklist"`
+	BlockedPorts           []int            `json:"blocked_ports"`
+	MLSensitivity          float64          `json:"ml_sensitivity"`
+	Websites               []WebsiteConfig  `json:"websites"`
+	WebControl             WebControlConfig `json:"web_control"`
 }
 
 type AnalyzeRequest struct {

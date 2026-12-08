@@ -187,6 +187,9 @@ def init_db(database_url: str | None = None) -> None:
             origin_url TEXT NOT NULL,
             protection_enabled INTEGER NOT NULL DEFAULT 1,
             status TEXT NOT NULL DEFAULT 'active',
+            last_scan_score INTEGER,
+            last_scan_json TEXT NOT NULL DEFAULT '{{}}',
+            last_scanned_at TIMESTAMP,
             created_at TIMESTAMP DEFAULT {ts_default}
         )
         """,
@@ -291,6 +294,29 @@ def init_db(database_url: str | None = None) -> None:
             updated_at TIMESTAMP DEFAULT {ts_default}
         )
         """,
+        f"""
+        CREATE TABLE IF NOT EXISTS web_control_policies (
+            id {pk},
+            org_id INTEGER NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
+            url_mode TEXT NOT NULL DEFAULT 'blacklist',
+            url_whitelist_json TEXT NOT NULL DEFAULT '[]',
+            url_blacklist_json TEXT NOT NULL DEFAULT '[]',
+            blocked_categories_json TEXT NOT NULL DEFAULT '["adult","gambling","malware_phishing"]',
+            blocked_apps_json TEXT NOT NULL DEFAULT '[]',
+            https_inspection_enabled INTEGER NOT NULL DEFAULT 1,
+            https_legal_consent INTEGER NOT NULL DEFAULT 1,
+            malware_protection_enabled INTEGER NOT NULL DEFAULT 1,
+            block_dangerous_downloads INTEGER NOT NULL DEFAULT 1,
+            blocked_extensions_json TEXT NOT NULL DEFAULT '[".exe",".bat",".cmd",".vbs",".ps1",".scr",".msi"]',
+            phishing_protection_enabled INTEGER NOT NULL DEFAULT 1,
+            access_rules_json TEXT NOT NULL DEFAULT '[]',
+            bandwidth_limit_mbps INTEGER NOT NULL DEFAULT 50,
+            max_download_mb INTEGER NOT NULL DEFAULT 100,
+            limit_streaming INTEGER NOT NULL DEFAULT 0,
+            priority_domains_json TEXT NOT NULL DEFAULT '["edu","wikipedia.org","coursera.org"]',
+            updated_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
     ]
 
     with get_db(url) as db:
@@ -303,6 +329,9 @@ def init_db(database_url: str | None = None) -> None:
         ("unified_security_configs", "force_offline", "INTEGER NOT NULL DEFAULT 0"),
         ("firewall_configs", "blocked_ports_json", "TEXT NOT NULL DEFAULT '[]'"),
         ("firewall_configs", "auto_ban_high_risk_ips", "INTEGER NOT NULL DEFAULT 0"),
+        ("websites", "last_scan_score", "INTEGER"),
+        ("websites", "last_scan_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ("websites", "last_scanned_at", "TIMESTAMP"),
     ]
     for table, col, col_def in migrations:
         try:
@@ -383,6 +412,15 @@ def ensure_org_defaults(db: DBWrapper, org_id: int) -> None:
             (org_id,),
         )
 
+    existing_wc = db.fetchone("SELECT id FROM web_control_policies WHERE org_id = ?", (org_id,))
+    if not existing_wc:
+        db.execute(
+            """
+            INSERT INTO web_control_policies (org_id) VALUES (?)
+            """,
+            (org_id,),
+        )
+
     existing_rules = db.fetchone("SELECT id FROM firewall_rules WHERE org_id = ?", (org_id,))
     if not existing_rules:
         for rule in DEFAULT_OWASP_CRS_RULES:
@@ -416,6 +454,15 @@ def ensure_org_defaults(db: DBWrapper, org_id: int) -> None:
                 dns_shield_enabled, dns_doh_enabled,
                 dns_blocked_domains_json, app_protection_enabled, pricing_tier
             ) VALUES (?, 'essential', 1, 1, 'balanced', 1, '10.8.0.0/24', 1, 1, 1, '["malicious-c2.example","phish-login.test"]', 1, 'community')
+            """,
+            (org_id,),
+        )
+
+    existing_wc = db.fetchone("SELECT id FROM web_control_policies WHERE org_id = ?", (org_id,))
+    if not existing_wc:
+        db.execute(
+            """
+            INSERT INTO web_control_policies (org_id) VALUES (?)
             """,
             (org_id,),
         )

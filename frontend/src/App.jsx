@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { Layout } from './components/Layout';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { WebControlPage } from './pages/WebControlPage';
 import { WebsitesPage } from './pages/WebsitesPage';
 import { AttacksPage } from './pages/AttacksPage';
 import { ReportsPage } from './pages/ReportsPage';
@@ -118,6 +119,8 @@ function AppShell() {
             onNavigate={setPage}
           />
         );
+      case 'webcontrol':
+        return <WebControlPage />;
       case 'websites':
         return <WebsitesPage />;
       case 'attacks':

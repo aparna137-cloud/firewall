@@ -172,3 +172,49 @@ class OfflineModeRequest(BaseModel):
 
 class SelectPlanRequest(BaseModel):
     tier: str = Field(..., pattern="^(community|starter|business)$")
+
+
+class AccessRuleItem(BaseModel):
+    name: str = Field(default="Policy Rule", min_length=1, max_length=80)
+    role: str = Field(default="student", pattern="^(admin|employee|student|all)$")
+    user_email: str = Field(default="", max_length=200)
+    blocked_categories: list[str] = Field(default_factory=list)
+    blocked_domains: list[str] = Field(default_factory=list)
+    start_time: str = Field(default="09:00", pattern=r"^\d{2}:\d{2}$")
+    end_time: str = Field(default="17:00", pattern=r"^\d{2}:\d{2}$")
+    enabled: bool = True
+
+
+class WebControlPolicyUpdateRequest(BaseModel):
+    url_mode: str = Field(default="blacklist", pattern="^(blacklist|whitelist_only)$")
+    url_whitelist: list[str] = Field(default_factory=list)
+    url_blacklist: list[str] = Field(default_factory=list)
+    blocked_categories: list[str] = Field(default_factory=list)
+    blocked_apps: list[str] = Field(default_factory=list)
+    https_inspection_enabled: bool = True
+    https_legal_consent: bool = True
+    malware_protection_enabled: bool = True
+    block_dangerous_downloads: bool = True
+    blocked_extensions: list[str] = Field(default_factory=list)
+    phishing_protection_enabled: bool = True
+    access_rules: list[AccessRuleItem] = Field(default_factory=list)
+    bandwidth_limit_mbps: int = Field(default=50, ge=1, le=10000)
+    max_download_mb: int = Field(default=100, ge=1, le=10000)
+    limit_streaming: bool = False
+    priority_domains: list[str] = Field(default_factory=list)
+
+
+class WebFilterCheckRequest(BaseModel):
+    url: str = Field(..., min_length=3, max_length=1000)
+    user_role: str = Field(default="employee", pattern="^(admin|employee|student)$")
+    user_email: str = Field(default="")
+    source_ip: str = Field(default="198.51.100.10")
+    download_filename: str = Field(default="")
+    download_size_mb: float = Field(default=0.0, ge=0.0)
+    current_time_ist: str | None = None
+
+
+class MalwareFileScanRequest(BaseModel):
+    filename: str = Field(..., min_length=1, max_length=255)
+    content_sample: str = Field(default="", max_length=20000)
+    source_url: str = Field(default="")

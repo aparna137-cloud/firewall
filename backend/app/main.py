@@ -16,6 +16,7 @@ from app.modules import (
     logging_service,
     reports,
     unified_security,
+    web_control,
     websites,
 )
 from app.waf import inspect_request
@@ -73,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(gateway_api.router)
     app.include_router(ai_assistant.router)
     app.include_router(unified_security.router)
+    app.include_router(web_control.router)
 
     return app
 

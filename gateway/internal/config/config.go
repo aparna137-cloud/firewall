@@ -8,14 +8,14 @@ import (
 
 // Config holds runtime settings for the SentinelWAF Go Gateway.
 type Config struct {
-	ListenAddr     string
-	BackendURL     string
-	GatewayKey     string
-	RedisURL       string
-	DefaultOrigin  string
-	OrgID          int
-	RulesPath      string
-	SyncInterval   time.Duration
+	ListenAddr    string
+	BackendURL    string
+	GatewayKey    string
+	RedisURL      string
+	DefaultOrigin string
+	OrgID         int
+	RulesPath     string
+	SyncInterval  time.Duration
 }
 
 func Load() Config {
@@ -31,7 +31,7 @@ func Load() Config {
 		DefaultOrigin: getEnv("DEFAULT_ORIGIN_URL", "http://localhost:9000"),
 		OrgID:         orgID,
 		RulesPath:     getEnv("SENTINEL_RULES_PATH", "./rules/sentinel-default.conf"),
-		SyncInterval:  15 * time.Second,
+		SyncInterval:  2 * time.Second,
 	}
 }
 

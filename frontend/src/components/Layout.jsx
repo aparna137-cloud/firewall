@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard' },
+  { id: 'webcontrol', label: 'Web Filtering' },
   { id: 'websites', label: 'Websites' },
   { id: 'attacks', label: 'Attack Monitoring' },
   { id: 'reports', label: 'Security Reports' },

@@ -220,6 +220,7 @@ def gateway_sync_config(org_id: int = 1) -> dict[str, Any]:
             (resolved_org_id,),
         )
         rules = db.fetchall("SELECT * FROM firewall_rules WHERE org_id = ? AND enabled = 1", (resolved_org_id,))
+        wc = db.fetchone("SELECT * FROM web_control_policies WHERE org_id = ?", (resolved_org_id,))
     return {
         "org_id": resolved_org_id,
         "mode": cfg["mode"] if cfg else "blocking",
@@ -230,6 +231,19 @@ def gateway_sync_config(org_id: int = 1) -> dict[str, Any]:
         "ip_blocklist": json.loads(cfg.get("ip_blocklist_json") or "[]") if cfg else [],
         "blocked_ports": [int(p) for p in json.loads(cfg.get("blocked_ports_json") or "[]")] if cfg else [],
         "ml_sensitivity": float(cfg["ml_sensitivity"]) if cfg else 0.65,
+        "web_control": {
+            "url_mode": wc["url_mode"] if wc else "blacklist",
+            "url_whitelist": json.loads(wc.get("url_whitelist_json") or "[]") if wc else [],
+            "url_blacklist": json.loads(wc.get("url_blacklist_json") or "[]") if wc else [],
+            "blocked_categories": json.loads(wc.get("blocked_categories_json") or "[]") if wc else [],
+            "blocked_apps": json.loads(wc.get("blocked_apps_json") or "[]") if wc else [],
+            "phishing_protection_enabled": bool(wc["phishing_protection_enabled"]) if wc else True,
+            "malware_protection_enabled": bool(wc["malware_protection_enabled"]) if wc else True,
+            "block_dangerous_downloads": bool(wc["block_dangerous_downloads"]) if wc else True,
+            "blocked_extensions": json.loads(wc.get("blocked_extensions_json") or "[]") if wc else [],
+            "max_download_mb": int(wc["max_download_mb"]) if wc else 100,
+            "limit_streaming": bool(wc["limit_streaming"]) if wc else False,
+        },
         "websites": [
             {
                 "id": w["id"],

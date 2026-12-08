@@ -159,10 +159,40 @@ def test_rate_limiting_monitoring_mode_custom_rules_and_admin_approval(client):
     assert client.patch(f"/api/firewall/rules/{custom_id}", json={"enabled": False}, headers=headers).status_code == 200
     assert client.delete(f"/api/firewall/rules/{custom_id}", headers=headers).status_code == 200
 
+    # Per-website details & traffic breakdown
+    other_site = client.post(
+        "/api/websites",
+        json={"name": "Other App", "domain": "other.example.com", "origin_url": "https://other.internal"},
+        headers=headers,
+    ).json()["website"]
+    details = client.get(f"/api/websites/{site['id']}/details", headers=headers)
+    assert details.status_code == 200
+    d_body = details.json()
+    assert d_body["website"]["domain"] == "api.example.com"
+    assert d_body["summary"]["blocked_requests"] >= 2
+    assert d_body["summary"]["allowed_requests"] >= 1
+    assert any(a["attack_type"] == "SSRF" for a in d_body["top_attack_types"])
+    assert len(d_body["recent_events"]) >= 3
+
+    other_details = client.get(f"/api/websites/{other_site['id']}/details", headers=headers)
+    assert other_details.status_code == 200
+    assert other_details.json()["summary"]["total_requests"] == 0
+
+    # Active website security posture scan (target local live test server)
+    scan_site = client.post(
+        "/api/websites",
+        json={"name": "Local Health", "domain": "localhealth.test", "origin_url": f"{client.base_url}/health"},
+        headers=headers,
+    ).json()["website"]
+    scan_res = client.post(f"/api/websites/{scan_site['id']}/scan", headers=headers)
+    assert scan_res.status_code == 200
+    assert "score" in scan_res.json()["scan"]
+    assert scan_res.json()["scan"]["target_url"].endswith("/health")
+
     # Dashboard & Reports
     summary = client.get("/api/dashboard/summary", headers=headers)
     assert summary.status_code == 200
-    assert summary.json()["kpis"]["total_websites"] == 1
+    assert summary.json()["kpis"]["total_websites"] == 3
     assert summary.json()["kpis"]["blocked_requests"] >= 2
 
     for period in ("daily", "weekly", "monthly"):

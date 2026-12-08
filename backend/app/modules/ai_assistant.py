@@ -1,6 +1,7 @@
 """Offline AI Security Assistant: explains security alerts and answers questions in plain language."""
 
 from typing import Any
+import re
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -10,6 +11,11 @@ from app.schemas import AiAskRequest, AiExplainRequest
 
 
 router = APIRouter(prefix="/api/ai", tags=["AI Security Assistant"])
+
+
+def _mentions(text: str, *terms: str) -> bool:
+    """Match whole words and phrases so unrelated words do not trigger an answer."""
+    return any(re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text) for term in terms)
 
 
 ATTACK_KNOWLEDGE: dict[str, dict[str, str]] = {
@@ -62,6 +68,26 @@ ATTACK_KNOWLEDGE: dict[str, dict[str, str]] = {
         "summary": "This was normal, safe visitor traffic with no attack signatures detected.",
         "why_dangerous": "There is no security threat here — the request matched normal browsing patterns.",
         "advice": "No action needed. SentinelWAF let this legitimate request reach your website.",
+    },
+    "URL Filtering": {
+        "summary": "This website or URL matched your organization's URL Blocklist or was blocked because Whitelist-Only mode is active.",
+        "why_dangerous": "Unapproved websites can waste work time or expose users to unsafe downloads and scams.",
+        "advice": "If this website is needed for work or study, add it to the URL Whitelist in Web Filtering.",
+    },
+    "Phishing Protection": {
+        "summary": "This domain looks like a fake or lookalike website trying to trick users into entering passwords.",
+        "why_dangerous": "Phishing sites imitate trusted brands (like banks or login portals) to steal usernames and passwords.",
+        "advice": "Keep this domain blocked and warn users not to enter credentials on unfamiliar links.",
+    },
+    "Malware Protection": {
+        "summary": "A risky file download or malicious script pattern was detected and stopped before reaching the device.",
+        "why_dangerous": "Executable downloads (.exe, .bat, .ps1) or hidden scripts from unknown sites can install malware or ransomware.",
+        "advice": "Only allow software downloads from trusted official sources.",
+    },
+    "Bandwidth Management": {
+        "summary": "A large download or high-bandwidth request exceeded your configured download/streaming cap.",
+        "why_dangerous": "Huge downloads and unthrottled video streaming can slow down business-critical websites and apps.",
+        "advice": "Adjust Max Download Size or Priority Domains under Web Filtering → Bandwidth.",
     },
 }
 
@@ -156,7 +182,7 @@ def ask_security_assistant(
 ) -> dict[str, Any]:
     """Offline AI Security Assistant answering plain-English questions using live firewall status."""
     org_id = current_user["org_id"]
-    q = payload.question.strip().lower()
+    q = " ".join(payload.question.strip().lower().split())
 
     with get_db() as db:
         ensure_org_defaults(db, org_id)
@@ -175,54 +201,106 @@ def ask_security_assistant(
             "SELECT attack_type, source_ip, endpoint, action_taken FROM security_events WHERE org_id = ? AND action_taken != 'allowed' ORDER BY id DESC LIMIT 1",
             (org_id,),
         )
+        enabled_rule_count = db.fetchone(
+            "SELECT COUNT(*) AS cnt FROM firewall_rules WHERE org_id = ? AND enabled = 1",
+            (org_id,),
+        )
 
     mode = cfg["mode"] if cfg else "blocking"
     blocked_total = int(blocked_cnt["cnt"]) if blocked_cnt else 0
     pending_total = int(pending_cnt["cnt"]) if pending_cnt else 0
     protected_sites = sum(1 for w in websites if w["protection_enabled"])
+    enabled_rules = int(enabled_rule_count["cnt"]) if enabled_rule_count else 0
+    answers: list[str] = []
+    attack_aliases = {
+        "SQL Injection": ("sql injection", "sqli", "sql"),
+        "XSS": ("xss", "cross site scripting"),
+        "RCE": ("rce", "remote code execution"),
+        "Path Traversal": ("path traversal", "directory traversal"),
+    }
+    known_attack = next(
+        (
+            name for name, aliases in attack_aliases.items()
+            if _mentions(q, *aliases)
+        ),
+        next((name for name in ATTACK_KNOWLEDGE if name != "None" and _mentions(q, name.lower())), None),
+    )
 
-    if any(word in q for word in ("sql", "xss", "rce", "attack", "protect", "safe")):
-        answer = (
-            f"Your firewall is currently in {mode.upper()} mode protecting {protected_sites} website(s). "
-            f"OWASP CRS rules + the local Machine Learning model actively detect SQL Injection, XSS, RCE, and Path Traversal. "
-            f"So far SentinelWAF has blocked {blocked_total} suspicious request(s)."
+    asks_offline = _mentions(q, "offline", "internet", "air gap", "air-gapped")
+    asks_unified = _mentions(q, "vpn", "dns", "ips", "unified security")
+    asks_setup = _mentions(q, "one click", "setup", "configure", "recommend", "recommendation")
+    asks_pricing = _mentions(q, "price", "pricing", "cost", "plan", "plans", "free")
+    asks_alert = _mentions(q, "latest alert", "recent alert", "last alert", "recent attack", "latest attack", "blocked request", "blocked requests")
+    asks_protection = _mentions(
+        q,
+        "protect", "protection", "protected", "safe", "security status", "firewall mode", "what mode",
+        "block", "blocks", "blocked", "stop", "stops", "prevent", "prevents",
+    )
+
+    if known_attack:
+        answers.append(f"{known_attack}: {ATTACK_KNOWLEDGE[known_attack]['summary']}")
+        if _mentions(q, "what should", "how do i", "next step", "how to fix", "what can i do"):
+            answers.append(f"Next step: {ATTACK_KNOWLEDGE[known_attack]['advice']}")
+
+    if asks_protection:
+        mode_label = "Blocking" if mode == "blocking" else "Monitoring"
+        answers.append(
+            f"Firewall: {mode_label} Mode. {protected_sites} of {len(websites)} website(s) have protection enabled. "
+            f"{enabled_rules} firewall rule(s) are enabled; {blocked_total} request(s) have been blocked or rate-limited."
         )
-    elif any(word in q for word in ("offline", "internet", "air", "local")):
-        off = bool(unified["offline_mode_enabled"]) if unified else True
-        answer = (
-            f"Offline Operations mode is {'ENABLED' if off else 'DISABLED'}. "
-            "All traffic inspection, OWASP rules, scikit-learn anomaly detection, rate limiting, and this AI assistant run 100% locally with zero internet dependency."
+        if mode == "monitoring":
+            answers.append("In Monitoring Mode, detected requests are logged but not blocked.")
+        answers.append("This shows your current settings; it cannot guarantee that every attack will be stopped.")
+
+    if asks_offline:
+        off = bool(unified["offline_mode_enabled"]) if unified else False
+        answers.append(
+            f"Offline Mode: {'On' if off else 'Off'} in your settings. "
+            "The assistant answers from local firewall data and does not use an external AI service."
         )
-    elif any(word in q for word in ("one click", "easy", "setup", "config", "recommend")):
-        answer = (
-            "You can click 'One-Click Security' on the Dashboard to automatically enable Blocking Mode, turn on all OWASP rules, "
-            "enable IPS + DNS Shield + Application protection, and set safe rate limits in one step. "
-            f"You also have {pending_total} pending automated response recommendation(s) waiting for admin approval."
+
+    if asks_setup:
+        answers.append(
+            "To apply the recommended security preset, open the Dashboard and choose One-Click Security. "
+            f"There are {pending_total} pending response recommendation(s) for an admin to review."
         )
-    elif any(word in q for word in ("vpn", "dns", "ips", "unified")):
+
+    if asks_unified:
         ips_on = bool(unified["ips_enabled"]) if unified else True
         vpn_on = bool(unified["vpn_enabled"]) if unified else True
         dns_on = bool(unified["dns_shield_enabled"]) if unified else True
-        answer = (
-            f"Your Unified Security status: WAF={mode}, IPS={'ON' if ips_on else 'OFF'}, "
-            f"VPN Policy={'ON' if vpn_on else 'OFF'}, DNS Shield={'ON' if dns_on else 'OFF'}. "
-            "You can manage all of them from the Unified Security tab."
+        answers.append(
+            f"Unified Security: IPS {'On' if ips_on else 'Off'}, VPN policy {'On' if vpn_on else 'Off'}, "
+            f"DNS Shield {'On' if dns_on else 'Off'}. Manage these in the Unified Security tab."
         )
-    elif any(word in q for word in ("price", "pricing", "cost", "plan", "free")):
+
+    if asks_pricing:
         tier = unified["pricing_tier"] if unified else "community"
-        answer = (
-            f"Your organization is on the '{tier}' plan. SentinelWAF offers Community Self-Hosted ($0/forever), "
-            "Starter Cloud ($19/mo), and Business Pro ($49/mo) in the Plans & Pricing section."
+        answers.append(
+            f"Your configured plan is {tier}. I don't have verified current prices here; check Plans & Pricing for the latest amounts."
         )
-    elif recent:
-        answer = (
-            f"Latest security alert: {recent['attack_type']} from IP {recent['source_ip']} targeting {recent['endpoint']} "
-            f"(action: {recent['action_taken']}). Click 'Explain' next to any alert in Attack Monitoring for a simple breakdown."
-        )
-    else:
-        answer = (
-            f"SentinelWAF is healthy in {mode.upper()} mode with {protected_sites} protected website(s) and {blocked_total} blocked threats. "
-            "Ask me about SQL Injection, recent alerts, One-Click Security, Unified IPS/VPN/DNS, Pricing, or Offline Mode!"
-        )
+
+    if asks_alert:
+        if recent:
+            answers.append(
+                f"Latest alert: {recent['attack_type']} from {recent['source_ip']} at {recent['endpoint']}. "
+                f"Action: {recent['action_taken']}."
+            )
+        else:
+            answers.append("There are no recorded blocked or monitored alerts for your organization yet.")
+
+    if not answers:
+        if recent:
+            answers.append(
+                f"Latest alert: {recent['attack_type']} from {recent['source_ip']} at {recent['endpoint']}. "
+                f"Action: {recent['action_taken']}. Ask about firewall protection, offline mode, alerts, or settings for more detail."
+            )
+        else:
+            answers.append(
+                "I can answer about firewall protection, attack types, recent alerts, offline mode, security settings, and pricing. "
+                "Try asking one specific question, such as ‘Is Blocking Mode on?’"
+            )
+
+    answer = "\n".join(f"• {line}" for line in answers)
 
     return {"question": payload.question, "answer": answer, "offline_generated": True}

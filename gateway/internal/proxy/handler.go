@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,7 +24,30 @@ import (
 	"github.com/sentinelwaf/gateway/internal/sanitizer"
 )
 
-// GatewayHandler executes: Visitor -> IP/Port/Destination Check -> Coraza CRS -> ML Threat Intel -> Policy -> Origin.
+var (
+	phishingDomainRe = regexp.MustCompile(`(?i)(paypa1|g00gle|micros0ft|faceb00k|amaz0n|app1e|secure-login|verify-account|wallet-restore|update-kyc|^xn--)`)
+	categoryDomains  = map[string][]string{
+		"social_media":     {"facebook.com", "instagram.com", "twitter.com", "x.com", "tiktok.com", "reddit.com", "snapchat.com", "linkedin.com"},
+		"gaming":           {"crazygames.com", "roblox.com", "steampowered.com", "epicgames.com", "twitch.tv", "poki.com", "miniclip.com", "chess.com", "friv.com", "y8.com", "kongregate.com", "coolmathgames.com"},
+		"adult":            {"pornhub.com", "xvideos.com", "xnxx.com", "onlyfans.com"},
+		"gambling":         {"bet365.com", "draftkings.com", "pokerstars.com", "1xbet.com", "stake.com"},
+		"streaming":        {"youtube.com", "youtu.be", "netflix.com", "primevideo.com", "hotstar.com", "spotify.com", "twitch.tv"},
+		"education":        {"wikipedia.org", "khanacademy.org", "coursera.org", "edx.org", "stackoverflow.com"},
+		"shopping":         {"amazon.com", "amazon.in", "flipkart.com", "ebay.com", "walmart.com", "myntra.com"},
+		"malware_phishing": {"malware-c2.example", "phish-login.test", "evil-download.test", "fake-bank-verify.com"},
+	}
+	appDomains = map[string][]string{
+		"youtube":       {"youtube.com", "youtu.be", "googlevideo.com"},
+		"facebook":      {"facebook.com", "fb.com", "fbcdn.net"},
+		"instagram":     {"instagram.com", "cdninstagram.com"},
+		"telegram":      {"telegram.org", "web.telegram.org", "t.me"},
+		"online_gaming": {"crazygames.com", "poki.com", "roblox.com", "steampowered.com", "epicgames.com", "fortnite.com"},
+		"cloud_storage": {"drive.google.com", "dropbox.com", "onedrive.live.com", "mega.nz"},
+		"remote_access": {"anydesk.com", "teamviewer.com", "remotedesktop.google.com"},
+	}
+)
+
+// GatewayHandler executes: Visitor -> IP/Port/URL/Category/App/Phishing/Malware Check -> Coraza CRS -> ML Threat Intel -> Policy -> Origin.
 type GatewayHandler struct {
 	cfg         config.Config
 	wafEngine   coraza.WAF
@@ -101,6 +125,68 @@ func containsValue(list []string, target string) bool {
 	return false
 }
 
+func hostMatchesPattern(host, pattern string) bool {
+	p := strings.ToLower(strings.TrimSpace(pattern))
+	if p == "" {
+		return false
+	}
+	if strings.HasPrefix(p, "https://") || strings.HasPrefix(p, "http://") {
+		parsed, err := url.Parse(p)
+		if err != nil {
+			return false
+		}
+		p = parsed.Hostname()
+	} else {
+		parsed, err := url.Parse("//" + strings.SplitN(p, "/", 2)[0])
+		if err != nil {
+			return false
+		}
+		p = parsed.Hostname()
+	}
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	p = strings.TrimSuffix(p, ".")
+	return p != "" && (host == p || strings.HasSuffix(host, "."+p))
+}
+
+func urlPatternMatches(host, fullURL, pattern string) bool {
+	entry := strings.TrimSpace(pattern)
+	if entry == "" {
+		return false
+	}
+	if !strings.HasPrefix(strings.ToLower(entry), "http://") && !strings.HasPrefix(strings.ToLower(entry), "https://") {
+		return hostMatchesPattern(host, entry)
+	}
+
+	patternURL, err := url.Parse(entry)
+	if err != nil || patternURL.Hostname() == "" || !hostMatchesPattern(host, patternURL.Hostname()) {
+		return false
+	}
+	requestURL, err := url.Parse(fullURL)
+	if err != nil {
+		return false
+	}
+	patternPath := patternURL.Path
+	if patternPath == "" {
+		patternPath = "/"
+	}
+	requestPath := requestURL.Path
+	if requestPath == "" {
+		requestPath = "/"
+	}
+	return requestPath == patternPath ||
+		(strings.HasSuffix(patternPath, "/") && strings.HasPrefix(requestPath, patternPath)) ||
+		strings.HasPrefix(requestPath, strings.TrimSuffix(patternPath, "/")+"/")
+}
+
+func matchesURLPattern(list []string, host, fullURL string) bool {
+	for _, item := range list {
+		if urlPatternMatches(host, fullURL, item) {
+			return true
+		}
+	}
+	return false
+}
+
 func containsPort(ports []int, port int) bool {
 	if port <= 0 {
 		return false
@@ -128,7 +214,6 @@ func isDestinationBlocked(blocklist []string, host string) bool {
 	if containsValue(blocklist, host) {
 		return true
 	}
-	// Also check if any resolved IP of the destination hostname is in the blocklist
 	ips, err := net.LookupIP(host)
 	if err == nil {
 		for _, ip := range ips {
@@ -138,6 +223,42 @@ func isDestinationBlocked(blocklist []string, host string) bool {
 		}
 	}
 	return false
+}
+
+func checkWebControl(wc intel.WebControlConfig, host, fullURL string) (bool, string, string) {
+	whitelisted := matchesURLPattern(wc.URLWhitelist, host, fullURL)
+	if matchesURLPattern(wc.URLBlacklist, host, fullURL) {
+		return false, "URL Filtering", "URL/domain '" + host + "' is in your Blacklist."
+	}
+	if wc.URLMode == "whitelist_only" && !whitelisted && host != "localhost" && host != "127.0.0.1" {
+		return false, "URL Filtering", "Domain '" + host + "' is not in your approved Whitelist."
+	}
+	if wc.PhishingProtectionEnabled && !whitelisted && phishingDomainRe.MatchString(host) {
+		return false, "Phishing Protection", "Suspicious phishing/lookalike domain '" + host + "' blocked."
+	}
+	for _, cat := range wc.BlockedCategories {
+		for _, d := range categoryDomains[cat] {
+			if hostMatchesPattern(host, d) && !whitelisted {
+				return false, "Category Filtering", "Blocked category '" + cat + "' for '" + host + "'."
+			}
+		}
+	}
+	for _, app := range wc.BlockedApps {
+		for _, d := range appDomains[app] {
+			if hostMatchesPattern(host, d) && !whitelisted {
+				return false, "Application Control", "Application '" + app + "' is blocked."
+			}
+		}
+	}
+	if wc.MalwareProtectionEnabled && wc.BlockDangerousDownloads {
+		lowerPath := strings.ToLower(fullURL)
+		for _, ext := range wc.BlockedExtensions {
+			if ext != "" && strings.HasSuffix(lowerPath, strings.ToLower(ext)) {
+				return false, "Malware Protection", "Dangerous file download (" + ext + ") blocked."
+			}
+		}
+	}
+	return true, "", ""
 }
 
 func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -154,11 +275,31 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reqHost, reqPort = parseHostAndPort(r.Host, "https")
 	}
 
-	// Determine upstream origin URL
+	// Determine upstream origin URL (supports /proxy/<website_id>/... for Vercel & external sites)
 	originURL := h.cfg.DefaultOrigin
 	protectionEnabled := true
-	if r.URL.IsAbs() {
+	if r.Method == http.MethodConnect {
+		originURL = "https://" + r.Host
+	} else if r.URL.IsAbs() {
 		originURL = r.URL.Scheme + "://" + r.URL.Host
+	} else if strings.HasPrefix(r.URL.Path, "/proxy/") {
+		trimmed := strings.TrimPrefix(r.URL.Path, "/proxy/")
+		parts := strings.SplitN(trimmed, "/", 2)
+		if siteID, idErr := strconv.Atoi(parts[0]); idErr == nil {
+			for _, site := range gwCfg.Websites {
+				if site.ID == siteID {
+					originURL = site.OriginURL
+					protectionEnabled = site.ProtectionEnabled
+					reqHost = strings.ToLower(site.Domain)
+					if len(parts) == 2 {
+						r.URL.Path = "/" + parts[1]
+					} else {
+						r.URL.Path = "/"
+					}
+					break
+				}
+			}
+		}
 	} else {
 		for _, site := range gwCfg.Websites {
 			if strings.ToLower(site.Domain) == reqHost {
@@ -188,7 +329,7 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	safeHeaders := sanitizer.RedactHeaders(r.Header)
 
 	if protectionEnabled {
-		// 1. Check Blocked Ports (both requested host port and upstream target port)
+		// 1. Check Blocked Ports
 		if containsPort(gwCfg.BlockedPorts, reqPort) || containsPort(gwCfg.BlockedPorts, targetPort) {
 			blockedP := reqPort
 			if containsPort(gwCfg.BlockedPorts, targetPort) {
@@ -199,7 +340,7 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// 2. Check Source IP Blocklist (unless allowlisted) & Destination Host/IP Blocklist
+		// 2. Check Source IP Blocklist & Destination Host/IP Blocklist
 		if !containsValue(gwCfg.IPAllowlist, srcIP) && containsValue(gwCfg.IPBlocklist, srcIP) {
 			h.logAsync(reqHost, srcIP, r, "Blocked IP", "high", 90, 0.9, "IP-BLOCKLIST", "blocked", false, safeHeaders, "")
 			writeBlocked(w, r, http.StatusForbidden, "Source IP blocked by SentinelWAF IP policy")
@@ -210,6 +351,24 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeBlocked(w, r, http.StatusForbidden, "Destination "+reqHost+" blocked by SentinelWAF policy")
 			return
 		}
+
+		// 3. Check Web Filtering (URL Blacklist/Whitelist, Categories, Apps, Phishing, Malware Downloads)
+		requestURL := r.URL.RequestURI()
+		if r.URL.IsAbs() {
+			requestURL = r.URL.String()
+		}
+		if ok, wcCat, wcReason := checkWebControl(gwCfg.WebControl, reqHost, requestURL); !ok {
+			h.logAsync(reqHost, srcIP, r, wcCat, "high", 88, 0.85, "WEB-CONTROL", "blocked", false, safeHeaders, "")
+			writeBlocked(w, r, http.StatusForbidden, wcReason)
+			return
+		}
+		if targetHost != reqHost {
+			if ok, wcCat, wcReason := checkWebControl(gwCfg.WebControl, targetHost, requestURL); !ok {
+				h.logAsync(reqHost, srcIP, r, wcCat, "high", 88, 0.85, "WEB-CONTROL", "blocked", false, safeHeaders, "")
+				writeBlocked(w, r, http.StatusForbidden, wcReason)
+				return
+			}
+		}
 	}
 
 	// Support HTTPS forward-proxy CONNECT tunneling when SentinelWAF is configured as browser/system proxy
@@ -219,7 +378,6 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, dialErr.Error(), http.StatusServiceUnavailable)
 			return
 		}
-		w.WriteHeader(http.StatusOK)
 		hijacker, ok := w.(http.Hijacker)
 		if !ok {
 			_ = destConn.Close()
@@ -231,6 +389,7 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_ = destConn.Close()
 			return
 		}
+		_, _ = clientConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
 		h.logAsync(reqHost, srcIP, r, "None", "low", 5, 0.05, "", "allowed", false, safeHeaders, "")
 		go func() {
 			defer destConn.Close()
@@ -336,6 +495,22 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rp := httputil.NewSingleHostReverseProxy(target)
+	origDirector := rp.Director
+	rp.Director = func(req *http.Request) {
+		origDirector(req)
+		req.Host = target.Host
+	}
+	// Bandwidth Management: cap response download size if max_download_mb is configured
+	if gwCfg.WebControl.MaxDownloadMB > 0 {
+		maxBytes := int64(gwCfg.WebControl.MaxDownloadMB) * 1024 * 1024
+		rp.ModifyResponse = func(resp *http.Response) error {
+			if resp.ContentLength > maxBytes {
+				resp.Body.Close()
+				return http.ErrAbortHandler
+			}
+			return nil
+		}
+	}
 	rp.ServeHTTP(w, r)
 }
 
