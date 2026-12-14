@@ -57,7 +57,7 @@ export function AuthPage() {
           password,
           organization_name: orgName,
           deployment_plan: plan,
-          seed_demo_data: true,
+          seed_demo_data: false,
         },
       });
       setSession(res.access_token, res.user);

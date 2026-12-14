@@ -117,9 +117,8 @@ def _in_time_window(now_hhmm: str, start: str, end: str) -> bool:
 
 def detect_categories(host: str, full_url: str) -> list[str]:
     matched: list[str] = []
-    blob = f"{host} {full_url}".lower()
     for cat in WEBSITE_CATEGORIES:
-        if any(_host_matches(host, d) or d in blob for d in cat["domains"]):
+        if any(_host_matches(host, d) for d in cat["domains"]):
             matched.append(cat["id"])
     return matched
 

@@ -233,6 +233,12 @@ def init_db(database_url: str | None = None) -> None:
             website_id INTEGER REFERENCES websites(id) ON DELETE SET NULL,
             website_domain TEXT NOT NULL DEFAULT '',
             source_ip TEXT NOT NULL,
+            destination_ip TEXT NOT NULL DEFAULT '',
+            source_port INTEGER,
+            destination_port INTEGER,
+            protocol TEXT NOT NULL DEFAULT '',
+            direction TEXT NOT NULL DEFAULT 'inbound',
+            packet_count INTEGER NOT NULL DEFAULT 1,
             method TEXT NOT NULL DEFAULT 'GET',
             endpoint TEXT NOT NULL,
             attack_type TEXT NOT NULL,
@@ -241,6 +247,8 @@ def init_db(database_url: str | None = None) -> None:
             ml_anomaly_score REAL NOT NULL DEFAULT 0,
             matched_rule TEXT NOT NULL DEFAULT '',
             action_taken TEXT NOT NULL,
+            detection_status TEXT NOT NULL DEFAULT '',
+            enforcement_status TEXT NOT NULL DEFAULT '',
             false_positive_mitigated INTEGER NOT NULL DEFAULT 0,
             sanitized_snippet TEXT NOT NULL DEFAULT '',
             created_at TIMESTAMP DEFAULT {ts_default}
@@ -317,6 +325,169 @@ def init_db(database_url: str | None = None) -> None:
             updated_at TIMESTAMP DEFAULT {ts_default}
         )
         """,
+        f"""
+        CREATE TABLE IF NOT EXISTS security_incidents (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            incident_code TEXT NOT NULL,
+            title TEXT NOT NULL,
+            category TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            confidence REAL NOT NULL DEFAULT 0.0,
+            status TEXT NOT NULL DEFAULT 'New',
+            source_ip TEXT NOT NULL DEFAULT '',
+            target_host TEXT NOT NULL DEFAULT '',
+            correlation_reason TEXT NOT NULL DEFAULT '',
+            event_count INTEGER NOT NULL DEFAULT 1,
+            first_seen TIMESTAMP DEFAULT {ts_default},
+            last_seen TIMESTAMP DEFAULT {ts_default},
+            assigned_to TEXT NOT NULL DEFAULT '',
+            resolution_summary TEXT NOT NULL DEFAULT '',
+            false_positive_reason TEXT NOT NULL DEFAULT '',
+            evidence_json TEXT NOT NULL DEFAULT '{{}}',
+            created_at TIMESTAMP DEFAULT {ts_default},
+            updated_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS incident_notes (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            incident_id INTEGER NOT NULL REFERENCES security_incidents(id) ON DELETE CASCADE,
+            author_email TEXT NOT NULL,
+            note_type TEXT NOT NULL DEFAULT 'note',
+            content TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS threat_intel_entries (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            indicator TEXT NOT NULL,
+            indicator_type TEXT NOT NULL DEFAULT 'ip',
+            reputation TEXT NOT NULL DEFAULT 'Unknown',
+            confidence REAL NOT NULL DEFAULT 0.0,
+            provider TEXT NOT NULL DEFAULT 'Local Telemetry Evidence',
+            reason TEXT NOT NULL DEFAULT '',
+            evidence_json TEXT NOT NULL DEFAULT '{{}}',
+            first_seen TIMESTAMP DEFAULT {ts_default},
+            last_seen TIMESTAMP DEFAULT {ts_default},
+            retrieved_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS threat_intel_providers (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            provider_key TEXT NOT NULL,
+            display_name TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 0,
+            api_configured INTEGER NOT NULL DEFAULT 0,
+            config_json TEXT NOT NULL DEFAULT '{{}}',
+            last_sync_at TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS discovered_hosts (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            ip_address TEXT NOT NULL,
+            hostname TEXT NOT NULL DEFAULT 'Unknown',
+            mac_address TEXT NOT NULL DEFAULT 'Unknown',
+            os_name TEXT NOT NULL DEFAULT 'Unknown',
+            device_type TEXT NOT NULL DEFAULT 'Unknown',
+            open_ports_json TEXT NOT NULL DEFAULT '[]',
+            services_json TEXT NOT NULL DEFAULT '[]',
+            applications_json TEXT NOT NULL DEFAULT '[]',
+            event_count INTEGER NOT NULL DEFAULT 0,
+            risk_level TEXT NOT NULL DEFAULT 'info',
+            security_status TEXT NOT NULL DEFAULT 'Monitored',
+            first_seen TIMESTAMP DEFAULT {ts_default},
+            last_seen TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS saved_searches (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            filters_json TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS user_table_preferences (
+            id {pk},
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            table_key TEXT NOT NULL,
+            preferences_json TEXT NOT NULL,
+            updated_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS alert_rules (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            rule_name TEXT NOT NULL,
+            trigger_type TEXT NOT NULL,
+            min_severity TEXT NOT NULL DEFAULT 'HIGH',
+            channel TEXT NOT NULL DEFAULT 'in_app',
+            target TEXT NOT NULL DEFAULT '',
+            cooldown_seconds INTEGER NOT NULL DEFAULT 300,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS notifications (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            alert_rule_id INTEGER REFERENCES alert_rules(id) ON DELETE SET NULL,
+            dedup_key TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            severity TEXT NOT NULL DEFAULT 'MEDIUM',
+            channel TEXT NOT NULL DEFAULT 'in_app',
+            delivery_status TEXT NOT NULL DEFAULT 'delivered',
+            delivery_error TEXT NOT NULL DEFAULT '',
+            acknowledged INTEGER NOT NULL DEFAULT 0,
+            acknowledged_by TEXT NOT NULL DEFAULT '',
+            acknowledged_at TIMESTAMP,
+            escalated INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS active_proxy_tunnels (
+            id {pk},
+            org_id INTEGER NOT NULL DEFAULT 1,
+            domain TEXT NOT NULL,
+            port INTEGER NOT NULL DEFAULT 443,
+            source_ip TEXT NOT NULL DEFAULT '127.0.0.1',
+            source_port INTEGER,
+            remote_ip TEXT NOT NULL DEFAULT '',
+            protocol TEXT NOT NULL DEFAULT 'HTTPS',
+            started_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            actor_email TEXT NOT NULL DEFAULT '',
+            actor_role TEXT NOT NULL DEFAULT '',
+            action TEXT NOT NULL,
+            resource_type TEXT NOT NULL DEFAULT '',
+            resource_id TEXT NOT NULL DEFAULT '',
+            details_json TEXT NOT NULL DEFAULT '{{}}',
+            source_ip TEXT NOT NULL DEFAULT '',
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
     ]
 
     with get_db(url) as db:
@@ -332,6 +503,23 @@ def init_db(database_url: str | None = None) -> None:
         ("websites", "last_scan_score", "INTEGER"),
         ("websites", "last_scan_json", "TEXT NOT NULL DEFAULT '{}'"),
         ("websites", "last_scanned_at", "TIMESTAMP"),
+        ("security_events", "destination_ip", "TEXT NOT NULL DEFAULT ''"),
+        ("security_events", "source_port", "INTEGER"),
+        ("security_events", "destination_port", "INTEGER"),
+        ("security_events", "protocol", "TEXT NOT NULL DEFAULT ''"),
+        ("security_events", "direction", "TEXT NOT NULL DEFAULT 'inbound'"),
+        ("security_events", "packet_count", "INTEGER NOT NULL DEFAULT 1"),
+        ("security_events", "detection_status", "TEXT NOT NULL DEFAULT ''"),
+        ("security_events", "enforcement_status", "TEXT NOT NULL DEFAULT ''"),
+        ("security_events", "event_uuid", "TEXT NOT NULL DEFAULT ''"),
+        ("security_events", "event_category", "TEXT NOT NULL DEFAULT ''"),
+        ("security_events", "source_component", "TEXT NOT NULL DEFAULT ''"),
+        ("security_events", "application", "TEXT NOT NULL DEFAULT ''"),
+        ("security_events", "confidence", "REAL NOT NULL DEFAULT 0.0"),
+        ("security_events", "bytes_transferred", "INTEGER NOT NULL DEFAULT 0"),
+        ("security_events", "connection_state", "TEXT NOT NULL DEFAULT ''"),
+        ("security_events", "evidence_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ("security_events", "incident_id", "INTEGER"),
     ]
     for table, col, col_def in migrations:
         try:
@@ -340,6 +528,22 @@ def init_db(database_url: str | None = None) -> None:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {col_def}")
                 else:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_def}")
+        except Exception:
+            pass
+
+    indexes = [
+        "CREATE INDEX IF NOT EXISTS idx_se_org_created ON security_events(org_id, created_at)",
+        "CREATE INDEX IF NOT EXISTS idx_se_org_src_ip ON security_events(org_id, source_ip)",
+        "CREATE INDEX IF NOT EXISTS idx_se_org_attack ON security_events(org_id, attack_type)",
+        "CREATE INDEX IF NOT EXISTS idx_se_org_incident ON security_events(org_id, incident_id)",
+        "CREATE INDEX IF NOT EXISTS idx_inc_org_status ON security_incidents(org_id, status)",
+        "CREATE INDEX IF NOT EXISTS idx_audit_org_created ON audit_logs(org_id, created_at)",
+        "CREATE INDEX IF NOT EXISTS idx_notif_org_created ON notifications(org_id, created_at)",
+    ]
+    for idx_sql in indexes:
+        try:
+            with get_db(url) as db:
+                db.execute(idx_sql)
         except Exception:
             pass
 
@@ -466,6 +670,39 @@ def ensure_org_defaults(db: DBWrapper, org_id: int) -> None:
             """,
             (org_id,),
         )
+
+    existing_providers = db.fetchone("SELECT id FROM threat_intel_providers WHERE org_id = ?", (org_id,))
+    if not existing_providers:
+        for p_key, p_name, enabled in [
+            ("local_evidence", "SentinelWAF Local Evidence & Blocklist", 1),
+            ("abuseipdb", "AbuseIPDB External Reputation API (Optional)", 0),
+            ("virustotal", "VirusTotal IP/Domain Intelligence (Optional)", 0),
+        ]:
+            db.execute(
+                """
+                INSERT INTO threat_intel_providers (org_id, provider_key, display_name, enabled, api_configured, config_json)
+                VALUES (?, ?, ?, ?, ?, '{}')
+                """,
+                (org_id, p_key, p_name, enabled, 1 if p_key == "local_evidence" else 0),
+            )
+
+    existing_alert_rules = db.fetchone("SELECT id FROM alert_rules WHERE org_id = ?", (org_id,))
+    if not existing_alert_rules:
+        default_rules = [
+            ("Critical Security Incident Alert", "incident_critical", "CRITICAL", "in_app", 300),
+            ("High-Severity Attack Alert", "high_severity_event", "HIGH", "in_app", 300),
+            ("Repeated Suspicious Activity Burst", "suspicious_burst", "MEDIUM", "in_app", 600),
+            ("Firewall Policy Modification Alert", "policy_change", "LOW", "in_app", 60),
+            ("Firewall Health Degradation Alert", "health_warning", "HIGH", "in_app", 600),
+        ]
+        for r_name, t_type, m_sev, chan, cd in default_rules:
+            db.execute(
+                """
+                INSERT INTO alert_rules (org_id, rule_name, trigger_type, min_severity, channel, cooldown_seconds, enabled)
+                VALUES (?, ?, ?, ?, ?, ?, 1)
+                """,
+                (org_id, r_name, t_type, m_sev, chan, cd),
+            )
 
 
 def seed_initial_events_if_empty(db: DBWrapper, org_id: int) -> None:

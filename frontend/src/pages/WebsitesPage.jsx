@@ -4,9 +4,6 @@ import { formatIST } from '../utils/time';
 
 export function WebsitesPage() {
   const [websites, setWebsites] = useState([]);
-  const [name, setName] = useState('');
-  const [domain, setDomain] = useState('');
-  const [originUrl, setOriginUrl] = useState('https://');
   const [error, setError] = useState('');
 
   const [selectedSiteId, setSelectedSiteId] = useState(null);
@@ -49,21 +46,6 @@ export function WebsitesPage() {
     return () => clearInterval(timer);
   }, [selectedSiteId]);
 
-  const handleDomainChange = (val) => {
-    setDomain(val);
-    const trimmed = val.trim();
-    if ((trimmed.startsWith('http://') || trimmed.startsWith('https://')) && originUrl === 'https://') {
-      try {
-        const u = new URL(trimmed);
-        setOriginUrl(`${u.protocol}//${u.host}`);
-      } catch {
-        // ignore partial URL while typing
-      }
-    } else if (trimmed && !trimmed.includes(' ') && originUrl === 'https://') {
-      setOriginUrl(`https://${trimmed.replace(/\/.*$/, '')}`);
-    }
-  };
-
   const selectSite = async (siteId) => {
     setExplainedAlert(null);
     setScanReport(null);
@@ -74,31 +56,6 @@ export function WebsitesPage() {
     }
     setSelectedSiteId(siteId);
     await loadSiteDetails(siteId);
-  };
-
-  const handleAdd = async (e) => {
-    e.preventDefault();
-    setError('');
-    try {
-      let cleanDomain = domain.trim().toLowerCase();
-      if (cleanDomain.startsWith('http://') || cleanDomain.startsWith('https://')) {
-        try {
-          cleanDomain = new URL(cleanDomain).host;
-        } catch {
-          cleanDomain = cleanDomain.replace(/^https?:\/\//, '').split('/')[0];
-        }
-      }
-      await apiRequest('/api/websites', {
-        method: 'POST',
-        body: { name, domain: cleanDomain, origin_url: originUrl, protection_enabled: true },
-      });
-      setName('');
-      setDomain('');
-      setOriginUrl('https://');
-      await load();
-    } catch (err) {
-      setError(err.message);
-    }
   };
 
   const scanSite = async (e, siteId) => {
@@ -166,52 +123,11 @@ export function WebsitesPage() {
 
   return (
     <div className="space-y-6">
-      <form
-        onSubmit={handleAdd}
-        className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-3"
-      >
-        <div>
-          <h3 className="text-sm font-semibold text-white">Add Website (Local Server, Vercel, or External URL)</h3>
-          <p className="mt-1 text-xs text-slate-400">
-            Add any website URL (e.g. <span className="font-mono text-slate-300">myapp.vercel.app</span> or{' '}
-            <span className="font-mono text-slate-300">example.com</span>). Use <strong>Scan</strong> to audit its security headers, or open it via its <strong>WAF Proxy Link (:8080/proxy/ID)</strong> so SentinelWAF inspects all traffic.
-          </p>
+      {error && (
+        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+          {error}
         </div>
-        {error && (
-          <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-            {error}
-          </div>
-        )}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-          <input
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Site Name (e.g. My Vercel App)"
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-          />
-          <input
-            required
-            value={domain}
-            onChange={(e) => handleDomainChange(e.target.value)}
-            placeholder="Domain or URL (e.g. myapp.vercel.app)"
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-          />
-          <input
-            required
-            value={originUrl}
-            onChange={(e) => setOriginUrl(e.target.value)}
-            placeholder="Origin (https://myapp.vercel.app)"
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
-          >
-            Add Website
-          </button>
-        </div>
-      </form>
+      )}
 
       <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/70">
         <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950/40 px-4 py-2.5 text-xs text-slate-400">

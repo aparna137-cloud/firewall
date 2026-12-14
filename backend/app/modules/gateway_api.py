@@ -192,14 +192,26 @@ def gateway_analyze_threat(payload: AnalyzeRequestPayload) -> dict[str, Any]:
     )
 
 
+def resolve_gateway_org_id(db: Any, requested_org_id: int) -> int | None:
+    """Resolve the organization whose policy the gateway should enforce."""
+    if get_settings().deployment_mode == "self-hosted" and requested_org_id == 1:
+        latest_wc = db.fetchone(
+            "SELECT org_id FROM web_control_policies ORDER BY updated_at DESC, id DESC LIMIT 1"
+        )
+        if latest_wc:
+            return int(latest_wc["org_id"])
+    org = db.fetchone("SELECT id FROM organizations WHERE id = ?", (requested_org_id,))
+    if not org:
+        org = db.fetchone("SELECT id FROM organizations ORDER BY id ASC LIMIT 1")
+    return int(org["id"]) if org else None
+
+
 @router.get("/gateway/config", dependencies=[Depends(_verify_gateway_key)])
 def gateway_sync_config(org_id: int = 1) -> dict[str, Any]:
     """Return active websites, firewall mode, IP lists, rate limits, and custom rules for the Go gateway."""
     with get_db() as db:
-        org = db.fetchone("SELECT id FROM organizations WHERE id = ?", (org_id,))
-        if not org:
-            org = db.fetchone("SELECT id FROM organizations ORDER BY id ASC LIMIT 1")
-        if not org:
+        resolved_org_id = resolve_gateway_org_id(db, org_id)
+        if resolved_org_id is None:
             return {
                 "org_id": org_id,
                 "mode": "blocking",
@@ -212,7 +224,6 @@ def gateway_sync_config(org_id: int = 1) -> dict[str, Any]:
                 "websites": [],
                 "rules": [],
             }
-        resolved_org_id = int(org["id"])
         ensure_org_defaults(db, resolved_org_id)
         cfg = db.fetchone("SELECT * FROM firewall_configs WHERE org_id = ?", (resolved_org_id,))
         websites = db.fetchall(

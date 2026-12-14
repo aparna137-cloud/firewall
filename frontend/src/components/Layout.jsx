@@ -1,16 +1,46 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 
-const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard' },
-  { id: 'webcontrol', label: 'Web Filtering' },
-  { id: 'websites', label: 'Websites' },
-  { id: 'attacks', label: 'Attack Monitoring' },
-  { id: 'reports', label: 'Security Reports' },
-  { id: 'settings', label: 'Firewall Settings' },
-  { id: 'pricing', label: 'Plans & Pricing' },
-  { id: 'profile', label: 'User Profile' },
+const NAV_GROUPS = [
+  {
+    group: 'Overview & Telemetry',
+    items: [
+      { id: 'overview', label: '1. Security Overview' },
+      { id: 'unified-events', label: '2. Unified Events' },
+      { id: 'connections', label: '3. Connection Monitoring' },
+      { id: 'detection-matrix', label: '4. Attack Detection Matrix' },
+    ],
+  },
+  {
+    group: 'Investigation',
+    items: [
+      { id: 'threat-intel', label: '5. Threat Intelligence' },
+      { id: 'network-discovery', label: '6. Network Discovery' },
+      { id: 'host-profile', label: '7. Host Profiles' },
+      { id: 'incidents', label: '8. Incident Management' },
+    ],
+  },
+  {
+    group: 'Policy & Analytics',
+    items: [
+      { id: 'policies', label: '9. Firewall Policies' },
+      { id: 'webcontrol', label: 'Web Filtering Proxy' },
+      { id: 'analytics', label: '10. Security Analytics' },
+      { id: 'reports', label: '11. Reports' },
+    ],
+  },
+  {
+    group: 'Operations & Governance',
+    items: [
+      { id: 'notifications', label: '12. Notifications' },
+      { id: 'system-health', label: '13. System Health' },
+      { id: 'audit-logs', label: '14. Audit Logs' },
+      { id: 'settings', label: '15. Settings' },
+    ],
+  },
 ];
+
+const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 export function Layout({
   activePage,
@@ -23,6 +53,7 @@ export function Layout({
   forceOffline = false,
   onToggleOffline,
   switchingOffline = false,
+  unreadNotifications = 0,
   children,
 }) {
   const { user, logout } = useAuth();
@@ -30,61 +61,76 @@ export function Layout({
   const isOffline = offlineEnabled || !internetConnected;
 
   return (
-    <div className="flex min-h-screen bg-slate-950 text-slate-100">
-      <aside className="hidden w-64 flex-col border-r border-slate-800 bg-slate-900/70 md:flex">
-        <div className="border-b border-slate-800 px-6 py-5">
+    <div className="flex min-h-screen bg-[#070c18] text-slate-100">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-800 bg-[#0b1222] md:flex print:hidden">
+        <div className="border-b border-slate-800 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 font-bold text-white">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-sky-700 text-xs font-bold text-white">
               SW
             </div>
             <div>
-              <h1 className="text-base font-bold tracking-tight text-white">SentinelWAF</h1>
-              <p className="text-[11px] text-slate-400">Intelligent WAF Platform</p>
+              <h1 className="text-sm font-bold tracking-tight text-white">SENTINELWAF</h1>
+              <p className="text-[11px] text-slate-400">Security Management Center</p>
             </div>
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-4">
-          {NAV_ITEMS.map((item) => {
-            const active = activePage === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => onNavigate(item.id)}
-                className={`flex w-full items-center rounded-lg px-3.5 py-2.5 text-left text-sm font-medium transition ${
-                  active
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto space-y-4 p-3">
+          {NAV_GROUPS.map((grp) => (
+            <div key={grp.group} className="space-y-1">
+              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                {grp.group}
+              </p>
+              {grp.items.map((item) => {
+                const active = activePage === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.id)}
+                    className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition ${
+                      active
+                        ? 'bg-sky-700 text-white'
+                        : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    {item.id === 'notifications' && unreadNotifications > 0 && (
+                      <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {unreadNotifications}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="border-t border-slate-800 p-4 text-xs text-slate-400">
-          <p className="font-medium text-slate-200">{user?.organization?.name}</p>
-          <p className="mt-0.5 capitalize">Plan: {user?.organization?.plan || 'cloud'}</p>
+          <p className="font-semibold text-slate-200">{user?.organization?.name}</p>
+          <p className="mt-0.5 text-[11px] text-sky-400">{user?.role_label || user?.role}</p>
+          <p className="mt-0.5 capitalize text-[11px]">Plan: {user?.organization?.plan || 'cloud'}</p>
           <button
+            type="button"
             onClick={logout}
-            className="mt-3 w-full rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
+            className="mt-3 w-full rounded border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
           >
             Sign Out
           </button>
         </div>
       </aside>
 
-      <div className="flex flex-1 flex-col">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/40 px-6 py-3.5">
+      <div className="flex flex-1 flex-col min-w-0">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#0b1222] px-5 py-3 print:hidden">
           <div className="flex items-center gap-3 md:hidden">
-            <span className="font-bold text-white">SentinelWAF</span>
+            <span className="font-bold text-white text-sm">SENTINELWAF</span>
             <select
               value={activePage}
               onChange={(e) => onNavigate(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200"
+              className="rounded border border-slate-700 bg-[#070c18] px-2.5 py-1 text-xs text-slate-200"
             >
-              {NAV_ITEMS.map((item) => (
+              {ALL_ITEMS.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label}
                 </option>
@@ -92,100 +138,57 @@ export function Layout({
             </select>
           </div>
 
-          <div className="hidden md:block">
-            <h2 className="text-lg font-semibold text-white">
-              {NAV_ITEMS.find((n) => n.id === activePage)?.label}
+          <div className="hidden md:flex items-center gap-3">
+            <h2 className="text-sm font-semibold text-white">
+              {ALL_ITEMS.find((n) => n.id === activePage)?.label || 'Security Overview'}
             </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('attacks-legacy')}
+              className="rounded border border-slate-800 px-2 py-0.5 text-[11px] text-slate-400 hover:border-slate-700 hover:text-slate-200"
+              title="Open classic single-page Attack Monitoring view"
+            >
+              Classic Combined View
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Automatic Online / Offline Mode Toggle Switch */}
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               role="switch"
               aria-checked={isOffline}
               disabled={switchingOffline || !onToggleOffline}
               onClick={onToggleOffline}
-              title={
-                !internetConnected
-                  ? 'No internet detected — running automatically in Offline Mode'
-                  : forceOffline
-                  ? 'Forced Offline Mode active (click to return to Online)'
-                  : 'Connected to internet — Online (click to switch to Offline Mode)'
-              }
-              className={`group flex items-center gap-2.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-60 ${
+              className={`flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs font-semibold transition cursor-pointer disabled:opacity-60 ${
                 isOffline
-                  ? 'border-cyan-500/40 bg-cyan-950/40 text-cyan-200 hover:border-cyan-400/70'
-                  : 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200 hover:border-emerald-400/70'
+                  ? 'border-slate-700 bg-slate-900 text-sky-300'
+                  : 'border-emerald-700/60 bg-emerald-950/40 text-emerald-300'
               }`}
             >
-              <span className="flex items-center gap-1.5">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    isOffline
-                      ? 'bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)]'
-                      : 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
-                  }`}
-                />
-                <span>{isOffline ? 'Offline Mode' : 'Online'}</span>
-              </span>
-              <span
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                  isOffline ? 'bg-cyan-500' : 'bg-emerald-500'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                    isOffline ? 'translate-x-4' : 'translate-x-0'
-                  }`}
-                />
-              </span>
+              <span className={`h-2 w-2 rounded-full ${isOffline ? 'bg-sky-400' : 'bg-emerald-400'}`} />
+              <span>{isOffline ? 'Offline Mode' : 'Online'}</span>
             </button>
 
-            {/* Segmented Firewall Mode Switcher (Blocking <-> Monitoring) */}
-            <div
-              role="group"
-              aria-label="Firewall mode toggle"
-              className="inline-flex items-center rounded-xl border border-slate-800 bg-slate-950/90 p-1 shadow-inner"
-            >
+            <div role="group" aria-label="Firewall mode toggle" className="inline-flex items-center rounded-md border border-slate-800 bg-[#070c18] p-0.5">
               <button
                 type="button"
                 disabled={switchingMode || !onToggleMode}
                 onClick={() => !isBlocking && onToggleMode && onToggleMode('blocking')}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                  isBlocking
-                    ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-950'
-                    : 'text-slate-400 hover:text-slate-200 cursor-pointer'
+                className={`rounded px-2.5 py-1 text-xs font-semibold transition ${
+                  isBlocking ? 'bg-emerald-700 text-white' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-                  <path
-                    fillRule="evenodd"
-                    d="M10 1.944A11.954 11.954 0 012.166 5C2.056 5.649 2 6.319 2 7c0 5.225 3.34 9.67 8 11.317C14.66 16.67 18 12.225 18 7c0-.682-.057-1.35-.166-2.001A11.954 11.954 0 0110 1.944zM11 14a1 1 0 11-2 0 1 1 0 012 0zm0-7a1 1 0 10-2 0v3a1 1 0 102 0V7z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span>Blocking</span>
+                Blocking
               </button>
               <button
                 type="button"
                 disabled={switchingMode || !onToggleMode}
                 onClick={() => isBlocking && onToggleMode && onToggleMode('monitoring')}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                  !isBlocking
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 cursor-pointer'
+                className={`rounded px-2.5 py-1 text-xs font-semibold transition ${
+                  !isBlocking ? 'bg-amber-600 text-slate-950' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-                  <path d="M10 12a2 2 0 100-4 2 2 0 000 4z" />
-                  <path
-                    fillRule="evenodd"
-                    d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span>Monitoring</span>
+                Monitoring
               </button>
             </div>
 
@@ -193,7 +196,7 @@ export function Layout({
           </div>
         </header>
 
-        <main className="flex-1 p-6">{children}</main>
+        <main className="flex-1 p-5">{children}</main>
       </div>
     </div>
   );

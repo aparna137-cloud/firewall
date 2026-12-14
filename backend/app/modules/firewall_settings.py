@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.core.rbac import record_audit_log
 from app.db.database import ensure_org_defaults, get_db
 from app.modules.auth import get_current_user, require_permission
 from app.schemas import (
@@ -96,6 +97,23 @@ def update_firewall_settings(
                 org_id,
             ),
         )
+        record_audit_log(
+            db,
+            org_id=org_id,
+            actor_user_id=current_user["id"],
+            actor_email=current_user["email"],
+            actor_role=current_user["role"],
+            action="firewall_config_updated",
+            resource_type="firewall_policy",
+            resource_id=str(org_id),
+            details={
+                "mode": payload.mode,
+                "rate_limit_requests": payload.rate_limit_requests,
+                "blocklist_count": len(blocklist),
+                "allowlist_count": len(allowlist),
+                "blocked_ports": blocked_ports,
+            },
+        )
         cfg = db.fetchone("SELECT * FROM firewall_configs WHERE org_id = ?", (org_id,))
     return {"config": _serialize_config(cfg)}  # type: ignore[arg-type]
 
@@ -116,6 +134,17 @@ def switch_firewall_mode(
             WHERE org_id = ?
             """,
             (payload.mode, org_id),
+        )
+        record_audit_log(
+            db,
+            org_id=org_id,
+            actor_user_id=current_user["id"],
+            actor_email=current_user["email"],
+            actor_role=current_user["role"],
+            action="firewall_mode_switched",
+            resource_type="firewall_policy",
+            resource_id=str(org_id),
+            details={"mode": payload.mode},
         )
         cfg = db.fetchone("SELECT * FROM firewall_configs WHERE org_id = ?", (org_id,))
     return {"mode": cfg["mode"], "config": _serialize_config(cfg)}  # type: ignore[index,arg-type]
@@ -152,6 +181,17 @@ def create_custom_rule(
                 payload.description.strip(),
             ),
         )
+        record_audit_log(
+            db,
+            org_id=org_id,
+            actor_user_id=current_user["id"],
+            actor_email=current_user["email"],
+            actor_role=current_user["role"],
+            action="rule_created",
+            resource_type="firewall_rule",
+            resource_id=str(rule_id),
+            details={"rule_code": payload.rule_code.strip().upper(), "category": payload.category.strip()},
+        )
         rule = db.fetchone("SELECT * FROM firewall_rules WHERE id = ?", (rule_id,))
     rule["enabled"] = bool(rule["enabled"])  # type: ignore[index]
     rule["is_custom"] = bool(rule["is_custom"])  # type: ignore[index]
@@ -176,6 +216,17 @@ def toggle_rule(
             "UPDATE firewall_rules SET enabled = ? WHERE id = ? AND org_id = ?",
             (1 if payload.enabled else 0, rule_id, current_user["org_id"]),
         )
+        record_audit_log(
+            db,
+            org_id=current_user["org_id"],
+            actor_user_id=current_user["id"],
+            actor_email=current_user["email"],
+            actor_role=current_user["role"],
+            action="rule_toggled",
+            resource_type="firewall_rule",
+            resource_id=str(rule_id),
+            details={"rule_code": rule["rule_code"], "enabled": payload.enabled},
+        )
         updated = db.fetchone("SELECT * FROM firewall_rules WHERE id = ?", (rule_id,))
     updated["enabled"] = bool(updated["enabled"])  # type: ignore[index]
     updated["is_custom"] = bool(updated["is_custom"])  # type: ignore[index]
@@ -198,4 +249,15 @@ def delete_custom_rule(
         if not rule["is_custom"]:
             raise HTTPException(status_code=400, detail="Built-in OWASP CRS rules can be disabled but not deleted")
         db.execute("DELETE FROM firewall_rules WHERE id = ? AND org_id = ?", (rule_id, current_user["org_id"]))
+        record_audit_log(
+            db,
+            org_id=current_user["org_id"],
+            actor_user_id=current_user["id"],
+            actor_email=current_user["email"],
+            actor_role=current_user["role"],
+            action="rule_deleted",
+            resource_type="firewall_rule",
+            resource_id=str(rule_id),
+            details={"rule_code": rule["rule_code"]},
+        )
     return {"message": "Custom rule deleted"}

@@ -53,10 +53,10 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
   const [aiAnswer, setAiAnswer] = useState('');
   const [explainedAlert, setExplainedAlert] = useState(null);
 
-  // Drill-down detail panel state when clicking any of the 4 KPI cards
-  const [selectedCard, setSelectedCard] = useState(null); // 'websites' | 'attacks' | 'blocked' | 'allowed' | null
+  // Drill-down detail panel state when clicking any of the 3 KPI cards
+  const [selectedCard, setSelectedCard] = useState(null); // 'attacks' | 'blocked' | 'allowed' | null
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailData, setDetailData] = useState({ websites: [], events: [], recommendations: [] });
+  const [detailData, setDetailData] = useState({ events: [], recommendations: [] });
 
   const loadSummary = async () => {
     const data = await apiRequest('/api/dashboard/summary');
@@ -67,10 +67,7 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
   const loadCardDetails = async (cardKey) => {
     setDetailLoading(true);
     try {
-      if (cardKey === 'websites') {
-        const res = await apiRequest('/api/websites');
-        setDetailData((prev) => ({ ...prev, websites: res.websites || [] }));
-      } else if (cardKey === 'attacks') {
+      if (cardKey === 'attacks') {
         const [evRes, recRes] = await Promise.all([
           apiRequest('/api/events?limit=100'),
           apiRequest('/api/recommendations'),
@@ -105,14 +102,6 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
     }
     setSelectedCard(cardKey);
     await loadCardDetails(cardKey);
-  };
-
-  const toggleSiteProtection = async (site) => {
-    await apiRequest(`/api/websites/${site.id}`, {
-      method: 'PUT',
-      body: { protection_enabled: !site.protection_enabled },
-    });
-    await Promise.all([loadSummary(), loadCardDetails('websites')]);
   };
 
   useEffect(() => {
@@ -193,15 +182,7 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Protected Websites"
-          value={kpis.protected_websites ?? 0}
-          subtitle={`${kpis.total_websites ?? 0} total configured`}
-          accent="indigo"
-          active={selectedCard === 'websites'}
-          onClick={() => handleCardClick('websites')}
-        />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           title="Attacks Detected"
           value={kpis.total_attacks_detected ?? 0}
@@ -233,7 +214,6 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
               <h3 className="text-sm font-semibold text-white">
-                {selectedCard === 'websites' && 'Protected Websites — Full Details'}
                 {selectedCard === 'attacks' && 'Attacks Detected & Pending Approvals — Full Details'}
                 {selectedCard === 'blocked' && 'Blocked & Rate-Limited Requests — Full Details'}
                 {selectedCard === 'allowed' && 'Allowed Legitimate Requests — Full Details'}
@@ -245,12 +225,10 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
             <div className="flex items-center gap-2 text-xs">
               {onNavigate && (
                 <button
-                  onClick={() =>
-                    onNavigate(selectedCard === 'websites' ? 'websites' : 'attacks')
-                  }
+                  onClick={() => onNavigate('attacks')}
                   className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-1.5 font-medium text-indigo-300 hover:bg-indigo-500/20"
                 >
-                  {selectedCard === 'websites' ? 'Open Website Manager →' : 'Open Full Attack Monitoring →'}
+                  Open Full Attack Monitoring →
                 </button>
               )}
               <button
@@ -264,59 +242,6 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
 
           {detailLoading ? (
             <p className="text-xs text-slate-400">Loading details...</p>
-          ) : selectedCard === 'websites' ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-800 text-slate-400 uppercase">
-                  <tr>
-                    <th className="py-2 pr-4">Name</th>
-                    <th className="py-2 pr-4">Domain</th>
-                    <th className="py-2 pr-4">Origin Server</th>
-                    <th className="py-2 pr-4">Status</th>
-                    <th className="py-2 pr-4">Blocked</th>
-                    <th className="py-2 pr-4">Total Events</th>
-                    <th className="py-2 text-right">Quick Toggle</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800">
-                  {detailData.websites.map((site) => (
-                    <tr key={site.id}>
-                      <td className="py-2.5 pr-4 font-semibold text-white">{site.name}</td>
-                      <td className="py-2.5 pr-4 font-mono text-indigo-300">{site.domain}</td>
-                      <td className="py-2.5 pr-4 font-mono text-slate-300">{site.origin_url}</td>
-                      <td className="py-2.5 pr-4">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                            site.protection_enabled
-                              ? 'bg-emerald-500/15 text-emerald-300'
-                              : 'bg-slate-700 text-slate-300'
-                          }`}
-                        >
-                          {site.protection_enabled ? 'Protected' : 'Paused'}
-                        </span>
-                      </td>
-                      <td className="py-2.5 pr-4 text-rose-300 font-semibold">{site.blocked_count ?? 0}</td>
-                      <td className="py-2.5 pr-4 text-slate-300">{site.total_events ?? 0}</td>
-                      <td className="py-2.5 text-right">
-                        <button
-                          onClick={() => toggleSiteProtection(site)}
-                          className="rounded border border-slate-700 px-2.5 py-1 text-slate-200 hover:bg-slate-800"
-                        >
-                          {site.protection_enabled ? 'Disable' : 'Enable'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {!detailData.websites.length && (
-                    <tr>
-                      <td colSpan={7} className="py-4 text-center text-slate-500">
-                        No websites configured yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
           ) : (
             <div className="space-y-4">
               {selectedCard === 'attacks' && detailData.recommendations.length > 0 && (

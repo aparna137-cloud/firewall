@@ -230,7 +230,7 @@ func checkWebControl(wc intel.WebControlConfig, host, fullURL string) (bool, str
 	if matchesURLPattern(wc.URLBlacklist, host, fullURL) {
 		return false, "URL Filtering", "URL/domain '" + host + "' is in your Blacklist."
 	}
-	if wc.URLMode == "whitelist_only" && !whitelisted && host != "localhost" && host != "127.0.0.1" {
+	if wc.URLMode == "whitelist_only" && !whitelisted && host != "localhost" && host != "127.0.0.1" && host != "::1" {
 		return false, "URL Filtering", "Domain '" + host + "' is not in your approved Whitelist."
 	}
 	if wc.PhishingProtectionEnabled && !whitelisted && phishingDomainRe.MatchString(host) {
@@ -276,6 +276,7 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Determine upstream origin URL (supports /proxy/<website_id>/... for Vercel & external sites)
+	isForwardProxy := r.Method == http.MethodConnect || r.URL.IsAbs()
 	originURL := h.cfg.DefaultOrigin
 	protectionEnabled := true
 	if r.Method == http.MethodConnect {
@@ -335,36 +336,38 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if containsPort(gwCfg.BlockedPorts, targetPort) {
 				blockedP = targetPort
 			}
-			h.logAsync(reqHost, srcIP, r, "Blocked Port", "high", 92, 0.9, "PORT-BLOCKLIST", "blocked", false, safeHeaders, "")
+			h.logAsync(gwCfg.OrgID, reqHost, srcIP, r, "Blocked Port", "high", 92, 0.9, "PORT-BLOCKLIST", "blocked", false, safeHeaders, "")
 			writeBlocked(w, r, http.StatusForbidden, "Port "+strconv.Itoa(blockedP)+" blocked by SentinelWAF policy")
 			return
 		}
 
 		// 2. Check Source IP Blocklist & Destination Host/IP Blocklist
 		if !containsValue(gwCfg.IPAllowlist, srcIP) && containsValue(gwCfg.IPBlocklist, srcIP) {
-			h.logAsync(reqHost, srcIP, r, "Blocked IP", "high", 90, 0.9, "IP-BLOCKLIST", "blocked", false, safeHeaders, "")
+			h.logAsync(gwCfg.OrgID, reqHost, srcIP, r, "Blocked IP", "high", 90, 0.9, "IP-BLOCKLIST", "blocked", false, safeHeaders, "")
 			writeBlocked(w, r, http.StatusForbidden, "Source IP blocked by SentinelWAF IP policy")
 			return
 		}
 		if isDestinationBlocked(gwCfg.IPBlocklist, reqHost) || isDestinationBlocked(gwCfg.IPBlocklist, targetHost) {
-			h.logAsync(reqHost, srcIP, r, "Blocked Destination", "high", 92, 0.9, "DEST-BLOCKLIST", "blocked", false, safeHeaders, "")
+			h.logAsync(gwCfg.OrgID, reqHost, srcIP, r, "Blocked Destination", "high", 92, 0.9, "DEST-BLOCKLIST", "blocked", false, safeHeaders, "")
 			writeBlocked(w, r, http.StatusForbidden, "Destination "+reqHost+" blocked by SentinelWAF policy")
 			return
 		}
 
 		// 3. Check Web Filtering (URL Blacklist/Whitelist, Categories, Apps, Phishing, Malware Downloads)
-		requestURL := r.URL.RequestURI()
-		if r.URL.IsAbs() {
+		requestURL := "http://" + r.Host + r.URL.RequestURI()
+		if r.Method == http.MethodConnect {
+			requestURL = "https://" + reqHost + "/"
+		} else if r.URL.IsAbs() {
 			requestURL = r.URL.String()
 		}
 		if ok, wcCat, wcReason := checkWebControl(gwCfg.WebControl, reqHost, requestURL); !ok {
-			h.logAsync(reqHost, srcIP, r, wcCat, "high", 88, 0.85, "WEB-CONTROL", "blocked", false, safeHeaders, "")
+			h.logAsync(gwCfg.OrgID, reqHost, srcIP, r, wcCat, "high", 88, 0.85, "WEB-CONTROL", "blocked", false, safeHeaders, "")
 			writeBlocked(w, r, http.StatusForbidden, wcReason)
 			return
 		}
 		if targetHost != reqHost {
 			if ok, wcCat, wcReason := checkWebControl(gwCfg.WebControl, targetHost, requestURL); !ok {
-				h.logAsync(reqHost, srcIP, r, wcCat, "high", 88, 0.85, "WEB-CONTROL", "blocked", false, safeHeaders, "")
+				h.logAsync(gwCfg.OrgID, reqHost, srcIP, r, wcCat, "high", 88, 0.85, "WEB-CONTROL", "blocked", false, safeHeaders, "")
 				writeBlocked(w, r, http.StatusForbidden, wcReason)
 				return
 			}
@@ -390,7 +393,7 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = clientConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
-		h.logAsync(reqHost, srcIP, r, "None", "low", 5, 0.05, "", "allowed", false, safeHeaders, "")
+		h.logAsync(gwCfg.OrgID, reqHost, srcIP, r, "None", "low", 5, 0.05, "", "allowed", false, safeHeaders, "")
 		go func() {
 			defer destConn.Close()
 			defer clientConn.Close()
@@ -407,14 +410,16 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	bodyBytes, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
 
-	if protectionEnabled {
+	if protectionEnabled && isForwardProxy {
+		h.logAsync(gwCfg.OrgID, reqHost, srcIP, r, "None", "low", 5, 0.05, "", "allowed", false, safeHeaders, "")
+	} else if protectionEnabled {
 		allowed, rateRatio := h.limiter.Allow(r.Context(), gwCfg.OrgID, srcIP, gwCfg.RateLimitRequests, gwCfg.RateLimitWindowSeconds)
 		if !allowed && !containsValue(gwCfg.IPAllowlist, srcIP) {
 			action := "rate_limited"
 			if gwCfg.Mode == "monitoring" {
 				action = "monitored"
 			}
-			h.logAsync(reqHost, srcIP, r, "Rate Limit", "high", 80, 0.8, "RATE-LIMIT", action, false, safeHeaders, string(bodyBytes))
+			h.logAsync(gwCfg.OrgID, reqHost, srcIP, r, "Rate Limit", "high", 80, 0.8, "RATE-LIMIT", action, false, safeHeaders, string(bodyBytes))
 			if gwCfg.Mode == "blocking" {
 				writeBlocked(w, r, http.StatusTooManyRequests, "Rate limit exceeded")
 				return
@@ -480,13 +485,13 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if gwCfg.Mode == "monitoring" {
 				action = "monitored"
 			}
-			h.logAsync(reqHost, srcIP, r, attackType, mlResp.RiskLevel, mlResp.RiskScore, mlResp.MLAnomalyScore, matchedRule, action, mlResp.FalsePositiveMitigated, safeHeaders, string(bodyBytes))
+			h.logAsync(gwCfg.OrgID, reqHost, srcIP, r, attackType, mlResp.RiskLevel, mlResp.RiskScore, mlResp.MLAnomalyScore, matchedRule, action, mlResp.FalsePositiveMitigated, safeHeaders, string(bodyBytes))
 			if gwCfg.Mode == "blocking" && !mlResp.FalsePositiveMitigated {
 				writeBlocked(w, r, http.StatusForbidden, "Request blocked by SentinelWAF")
 				return
 			}
 		} else {
-			h.logAsync(reqHost, srcIP, r, "None", mlResp.RiskLevel, mlResp.RiskScore, mlResp.MLAnomalyScore, "", "allowed", false, safeHeaders, "")
+			h.logAsync(gwCfg.OrgID, reqHost, srcIP, r, "None", mlResp.RiskLevel, mlResp.RiskScore, mlResp.MLAnomalyScore, "", "allowed", false, safeHeaders, "")
 		}
 	}
 
@@ -499,6 +504,7 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rp.Director = func(req *http.Request) {
 		origDirector(req)
 		req.Host = target.Host
+		req.Header.Del("Proxy-Connection")
 	}
 	// Bandwidth Management: cap response download size if max_download_mb is configured
 	if gwCfg.WebControl.MaxDownloadMB > 0 {
@@ -515,6 +521,7 @@ func (h *GatewayHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *GatewayHandler) logAsync(
+	orgID int,
 	domain, srcIP string,
 	r *http.Request,
 	attackType, riskLevel string,
@@ -524,11 +531,14 @@ func (h *GatewayHandler) logAsync(
 	safeHeaders map[string]string,
 	body string,
 ) {
+	if orgID <= 0 {
+		orgID = h.cfg.OrgID
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		h.intelClient.LogEvent(ctx, intel.EventIngest{
-			OrgID:                  h.cfg.OrgID,
+			OrgID:                  orgID,
 			WebsiteDomain:          domain,
 			SourceIP:               srcIP,
 			Method:                 r.Method,

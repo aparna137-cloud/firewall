@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
+from app.core.rbac import ROLE_LABELS, record_audit_log, resolve_role_permissions
 from app.core.security import (
     create_access_token,
     decode_access_token,
@@ -31,13 +32,16 @@ router = APIRouter(prefix="/api", tags=["Authentication & Profile"])
 
 
 def _serialize_user(user_row: dict[str, Any], org_row: dict[str, Any]) -> dict[str, Any]:
-    permissions = json.loads(user_row.get("permissions_json") or "[]")
+    raw_perms = json.loads(user_row.get("permissions_json") or "[]")
+    role = str(user_row["role"])
+    permissions = resolve_role_permissions(role, raw_perms)
     return {
         "id": user_row["id"],
         "org_id": user_row["org_id"],
         "email": user_row["email"],
         "full_name": user_row["full_name"],
-        "role": user_row["role"],
+        "role": role,
+        "role_label": ROLE_LABELS.get(role, role),
         "permissions": permissions,
         "two_factor_enabled": bool(user_row["two_factor_enabled"]),
         "session_timeout_minutes": int(user_row["session_timeout_minutes"]),
@@ -88,7 +92,7 @@ def require_permission(permission: str):
     """Dependency factory enforcing RBAC permission claims."""
 
     def _checker(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-        if current_user["role"] == "admin":
+        if current_user["role"] in ("admin", "super_admin"):
             return current_user
         if permission not in current_user.get("permissions", []):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Missing permission: {permission}")
@@ -163,6 +167,20 @@ def login(payload: LoginRequest, request: Request) -> dict[str, Any]:
     with get_db() as db:
         user = db.fetchone("SELECT * FROM users WHERE email = ?", (email,))
         if not user or not verify_password(payload.password, user["password_hash"]):
+            if user:
+                record_audit_log(
+                    db,
+                    org_id=int(user["org_id"]),
+                    actor_user_id=int(user["id"]),
+                    actor_email=email,
+                    actor_role=str(user["role"]),
+                    action="login_failed",
+                    resource_type="auth",
+                    resource_id=str(user["id"]),
+                    details={"reason": "Invalid password"},
+                    source_ip=request.client.host if request.client else "127.0.0.1",
+                )
+                db.conn.commit()
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
         org = db.fetchone("SELECT * FROM organizations WHERE id = ?", (user["org_id"],))
@@ -175,6 +193,7 @@ def login(payload: LoginRequest, request: Request) -> dict[str, Any]:
             session_id=session_id,
             expires_minutes=ttl_minutes,
         )
+        client_ip = request.client.host if request.client else "127.0.0.1"
         db.execute(
             """
             INSERT INTO sessions (id, user_id, ip_address, user_agent, is_revoked, expires_at)
@@ -183,10 +202,22 @@ def login(payload: LoginRequest, request: Request) -> dict[str, Any]:
             (
                 session_id,
                 int(user["id"]),
-                request.client.host if request.client else "127.0.0.1",
+                client_ip,
                 (request.headers.get("user-agent") or "")[:180],
                 exp,
             ),
+        )
+        record_audit_log(
+            db,
+            org_id=int(user["org_id"]),
+            actor_user_id=int(user["id"]),
+            actor_email=email,
+            actor_role=str(user["role"]),
+            action="login_success",
+            resource_type="auth",
+            resource_id=session_id,
+            details={"method": "password"},
+            source_ip=client_ip,
         )
 
     return {
@@ -297,6 +328,17 @@ def update_profile(
                 "UPDATE organizations SET name = ? WHERE id = ?",
                 (payload.organization_name.strip(), current_user["org_id"]),
             )
+        record_audit_log(
+            db,
+            org_id=current_user["org_id"],
+            actor_user_id=current_user["id"],
+            actor_email=current_user["email"],
+            actor_role=current_user["role"],
+            action="profile_updated",
+            resource_type="profile",
+            resource_id=str(current_user["id"]),
+            details={"full_name": payload.full_name.strip(), "organization_name": payload.organization_name},
+        )
         user = db.fetchone("SELECT * FROM users WHERE id = ?", (current_user["id"],))
         org = db.fetchone("SELECT * FROM organizations WHERE id = ?", (current_user["org_id"],))
     return {"user": _serialize_user(user, org)}  # type: ignore[arg-type]
@@ -320,6 +362,16 @@ def change_password(
             "UPDATE users SET password_hash = ? WHERE id = ?",
             (hash_password(payload.new_password), current_user["id"]),
         )
+        record_audit_log(
+            db,
+            org_id=current_user["org_id"],
+            actor_user_id=current_user["id"],
+            actor_email=current_user["email"],
+            actor_role=current_user["role"],
+            action="password_changed",
+            resource_type="profile",
+            resource_id=str(current_user["id"]),
+        )
     return {"message": "Password changed successfully"}
 
 
@@ -333,6 +385,20 @@ def update_security_settings(
         db.execute(
             "UPDATE users SET two_factor_enabled = ?, session_timeout_minutes = ? WHERE id = ?",
             (1 if payload.two_factor_enabled else 0, payload.session_timeout_minutes, current_user["id"]),
+        )
+        record_audit_log(
+            db,
+            org_id=current_user["org_id"],
+            actor_user_id=current_user["id"],
+            actor_email=current_user["email"],
+            actor_role=current_user["role"],
+            action="security_settings_updated",
+            resource_type="config",
+            resource_id=str(current_user["id"]),
+            details={
+                "two_factor_enabled": payload.two_factor_enabled,
+                "session_timeout_minutes": payload.session_timeout_minutes,
+            },
         )
         user = db.fetchone("SELECT * FROM users WHERE id = ?", (current_user["id"],))
         org = db.fetchone("SELECT * FROM organizations WHERE id = ?", (current_user["org_id"],))

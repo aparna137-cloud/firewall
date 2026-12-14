@@ -9,12 +9,20 @@ from app.config import get_settings
 from app.db.database import init_db
 from app.modules import (
     ai_assistant,
+    attack_monitoring,
+    audit_logs,
     auth,
     automated_response,
     firewall_settings,
     gateway_api,
+    incidents,
     logging_service,
+    network_discovery,
+    notifications,
     reports,
+    system_health,
+    system_monitor,
+    threat_intel_service,
     unified_security,
     web_control,
     websites,
@@ -31,7 +39,11 @@ class RequestSample(BaseModel):
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    yield
+    system_monitor.start_background_monitor()
+    try:
+        yield
+    finally:
+        system_monitor.stop_background_monitor()
 
 
 def create_app() -> FastAPI:
@@ -75,6 +87,14 @@ def create_app() -> FastAPI:
     app.include_router(ai_assistant.router)
     app.include_router(unified_security.router)
     app.include_router(web_control.router)
+    app.include_router(system_monitor.router)
+    app.include_router(attack_monitoring.router)
+    app.include_router(incidents.router)
+    app.include_router(threat_intel_service.router)
+    app.include_router(network_discovery.router)
+    app.include_router(notifications.router)
+    app.include_router(system_health.router)
+    app.include_router(audit_logs.router)
 
     return app
 

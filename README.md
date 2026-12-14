@@ -6,6 +6,16 @@ SentinelWAF combines a **Go + Coraza + OWASP CRS** reverse-proxy gateway, a **Py
 `Visitor -> Go Coraza Gateway (OWASP CRS + Redis Rate Limiter) -> FastAPI Threat Intel (IsolationForest + Stats) -> Policy Decision -> Protected Origin Website`
 
 ## Running Locally (Without Docker / Go)
+### One-Command Start (Recommended)
+From the project root:
+```powershell
+python run.py
+```
+*(Or `npm run dev` from the project root.)*
+
+This starts both the **Backend API** (`http://127.0.0.1:8000`) and **React + Tailwind Dashboard** (`http://127.0.0.1:5173`) together, and stops both cleanly on `Ctrl+C`.
+
+### Running Services Separately
 1. **Start the Backend API:**
    ```powershell
    cd backend

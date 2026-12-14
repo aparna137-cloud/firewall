@@ -296,6 +296,44 @@ export function WebControlPage() {
               })}
             </div>
           </div>
+
+          {/* SIMPLE POLICY TESTER */}
+          <form onSubmit={runUrlCheck} className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-3 text-xs">
+            <h3 className="text-sm font-semibold text-white">Test Any URL / App / Role Against Your Policies</h3>
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-5">
+              <input
+                required
+                value={testUrl}
+                onChange={(e) => setTestUrl(e.target.value)}
+                placeholder="https://youtube.com or http://paypa1-login.com"
+                className="md:col-span-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              />
+              <select
+                value={testRole}
+                onChange={(e) => setTestRole(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              >
+                <option value="student">Role: Student</option>
+                <option value="employee">Role: Employee</option>
+                <option value="admin">Role: Admin</option>
+              </select>
+              <input
+                type="number"
+                value={testSize}
+                onChange={(e) => setTestSize(e.target.value)}
+                placeholder="Download MB"
+                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              />
+              <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white">
+                Test Policy
+              </button>
+            </div>
+            {testResult && (
+              <div className={`rounded-lg border p-3 ${testResult.action === 'blocked' ? 'border-rose-500/40 bg-rose-950/30 text-rose-200' : 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200'}`}>
+                <strong className="uppercase">{testResult.action}</strong> ({testResult.category}): {testResult.reason}
+              </div>
+            )}
+          </form>
         </div>
       )}
 
@@ -543,44 +581,6 @@ export function WebControlPage() {
           </div>
         </div>
       )}
-
-      {/* SIMPLE POLICY TESTER */}
-      <form onSubmit={runUrlCheck} className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-3 text-xs">
-        <h3 className="text-sm font-semibold text-white">Test Any URL / App / Role Against Your Policies</h3>
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-5">
-          <input
-            required
-            value={testUrl}
-            onChange={(e) => setTestUrl(e.target.value)}
-            placeholder="https://youtube.com or http://paypa1-login.com"
-            className="md:col-span-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-          />
-          <select
-            value={testRole}
-            onChange={(e) => setTestRole(e.target.value)}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-          >
-            <option value="student">Role: Student</option>
-            <option value="employee">Role: Employee</option>
-            <option value="admin">Role: Admin</option>
-          </select>
-          <input
-            type="number"
-            value={testSize}
-            onChange={(e) => setTestSize(e.target.value)}
-            placeholder="Download MB"
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-          />
-          <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white">
-            Test Policy
-          </button>
-        </div>
-        {testResult && (
-          <div className={`rounded-lg border p-3 ${testResult.action === 'blocked' ? 'border-rose-500/40 bg-rose-950/30 text-rose-200' : 'border-emerald-500/40 bg-emerald-950/20 text-emerald-200'}`}>
-            <strong className="uppercase">{testResult.action}</strong> ({testResult.category}): {testResult.reason}
-          </div>
-        )}
-      </form>
     </div>
   );
 }

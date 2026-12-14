@@ -1,6 +1,7 @@
 """Module B (Dashboard) & E (Reports): Dashboard Overview and Daily/Weekly/Monthly Security Reports + PDF Export."""
 
 from collections import defaultdict
+import csv
 from datetime import datetime, timedelta, timezone
 import io
 import textwrap
@@ -15,9 +16,11 @@ from matplotlib.backends.backend_pdf import PdfPages
 import matplotlib.pyplot as plt
 
 from app.config import get_settings
+from app.core.rbac import record_audit_log
 from app.db.database import get_db
 from app.modules.ai_assistant import ATTACK_KNOWLEDGE
-from app.modules.auth import get_current_user
+from app.modules.auth import get_current_user, require_permission
+from app.modules.system_health import compute_system_health
 
 
 router = APIRouter(prefix="/api", tags=["Dashboard & Security Reports"])
@@ -118,40 +121,97 @@ def get_dashboard_summary(current_user: dict[str, Any] = Depends(get_current_use
     }
 
 
-def _build_report_data(org_id: int, period: str) -> dict[str, Any]:
-    days = {"daily": 1, "weekly": 7, "monthly": 30}[period]
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+def _build_report_data(
+    org_id: int,
+    period: str,
+    report_type: str = "summary",
+    start_date: str = "",
+    end_date: str = "",
+    severity_filter: str = "all",
+) -> dict[str, Any]:
+    days = {"daily": 1, "weekly": 7, "monthly": 30}.get(period, 7)
+    now_utc = datetime.now(timezone.utc)
+    cutoff = now_utc - timedelta(days=days)
+    upper_cutoff: datetime | None = None
+    if start_date.strip():
+        try:
+            cutoff = datetime.fromisoformat(start_date.strip()).replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    if end_date.strip():
+        try:
+            upper_cutoff = datetime.fromisoformat(end_date.strip()).replace(hour=23, minute=59, second=59, tzinfo=timezone.utc)
+        except ValueError:
+            upper_cutoff = None
 
     with get_db() as db:
         events = db.fetchall(
             """
-            SELECT id, website_domain, source_ip, method, endpoint, attack_type,
-                   risk_level, risk_score, matched_rule, action_taken,
+            SELECT id, website_domain, source_ip, destination_ip, protocol, direction,
+                   method, endpoint, attack_type, risk_level, risk_score, matched_rule,
+                   action_taken, detection_status, enforcement_status,
                    false_positive_mitigated, created_at
             FROM security_events
             WHERE org_id = ?
             ORDER BY id DESC
+            LIMIT 2500
             """,
+            (org_id,),
+        )
+        incidents = db.fetchall(
+            "SELECT id, incident_code, title, category, severity, status, source_ip, target_host, event_count, first_seen, last_seen FROM security_incidents WHERE org_id = ? ORDER BY id DESC LIMIT 100",
             (org_id,),
         )
         websites = db.fetchall("SELECT id, protection_enabled FROM websites WHERE org_id = ?", (org_id,))
         cfg = db.fetchone("SELECT mode FROM firewall_configs WHERE org_id = ?", (org_id,))
 
-    filtered = [e for e in events if _parse_ts(e.get("created_at")) >= cutoff]
+    filtered = []
+    for e in events:
+        ts = _parse_ts(e.get("created_at"))
+        if ts < cutoff:
+            continue
+        if upper_cutoff is not None and ts > upper_cutoff:
+            continue
+        if severity_filter != "all" and str(e.get("risk_level") or "").lower() != severity_filter.lower():
+            continue
+        if report_type == "blocked_traffic" and e.get("action_taken") not in ("blocked", "rate_limited"):
+            continue
+        if report_type == "suspicious_activity" and e.get("detection_status") not in ("Suspicious Activity", "Potential Attack") and e.get("action_taken") != "monitored":
+            continue
+        if report_type == "attack_detection" and e.get("attack_type") == "None":
+            continue
+        filtered.append(e)
+
     total_requests = len(filtered)
     blocked = [e for e in filtered if e["action_taken"] in ("blocked", "rate_limited")]
     allowed = [e for e in filtered if e["action_taken"] == "allowed"]
     monitored = [e for e in filtered if e["action_taken"] == "monitored"]
+    confirmed_attacks = [
+        e
+        for e in filtered
+        if e.get("attack_type") != "None"
+        and (e.get("detection_status") == "Confirmed Attack" or e.get("action_taken") == "blocked")
+        and e.get("matched_rule") != "WEB-CONTROL"
+    ]
+    suspicious_events = [
+        e
+        for e in filtered
+        if e.get("detection_status") in ("Suspicious Activity", "Potential Attack", "Blocked Policy Connection")
+        or e.get("action_taken") == "monitored"
+    ]
     fp_mitigated = sum(1 for e in filtered if e["false_positive_mitigated"])
 
     attack_counts: dict[str, int] = defaultdict(int)
     ip_counts: dict[str, int] = defaultdict(int)
     site_counts: dict[str, int] = defaultdict(int)
+    proto_counts: dict[str, int] = defaultdict(int)
     risk_counts: dict[str, int] = {"critical": 0, "high": 0, "medium": 0, "low": 0}
 
     for e in filtered:
         rk = str(e.get("risk_level", "low")).lower()
-        risk_counts[rk] = risk_counts.get(rk, 0) + 1
+        if rk in risk_counts:
+            risk_counts[rk] = risk_counts.get(rk, 0) + 1
+        proto_counts[str(e.get("protocol") or "HTTP").upper()] += 1
         if e["attack_type"] != "None" or e["action_taken"] != "allowed":
             atype = e["attack_type"] if e["attack_type"] != "None" else "Rate Limit"
             attack_counts[str(atype)] += 1
@@ -184,8 +244,11 @@ def _build_report_data(org_id: int, period: str) -> dict[str, Any]:
                 else:
                     timeline_buckets[d]["allowed"] += 1
 
+    health_snapshot = compute_system_health(org_id) if report_type == "firewall_health" else None
+
     return {
         "period": period,
+        "report_type": report_type,
         "window_days": days,
         "generated_at": datetime.now(IST).isoformat(),
         "generated_at_ist": datetime.now(IST).strftime("%d %b %Y, %I:%M %p IST"),
@@ -194,6 +257,8 @@ def _build_report_data(org_id: int, period: str) -> dict[str, Any]:
         "protected_websites": sum(1 for w in websites if w["protection_enabled"]),
         "summary": {
             "total_requests": total_requests,
+            "confirmed_attacks": len(confirmed_attacks),
+            "suspicious_events": len(suspicious_events),
             "blocked_requests": len(blocked),
             "allowed_requests": len(allowed),
             "monitored_requests": len(monitored),
@@ -203,6 +268,10 @@ def _build_report_data(org_id: int, period: str) -> dict[str, Any]:
         "attack_statistics": [
             {"attack_type": k, "count": v}
             for k, v in sorted(attack_counts.items(), key=lambda x: -x[1])
+        ],
+        "protocol_statistics": [
+            {"protocol": k, "count": v}
+            for k, v in sorted(proto_counts.items(), key=lambda x: -x[1])
         ],
         "top_attacker_ips": [
             {"source_ip": k, "count": v}
@@ -214,7 +283,20 @@ def _build_report_data(org_id: int, period: str) -> dict[str, Any]:
         ],
         "risk_distribution": risk_counts,
         "timeline": list(timeline_buckets.values()),
-        "blocked_traffic": blocked[:50],
+        "blocked_traffic": blocked[:100],
+        "filtered_events": filtered[:500],
+        "important_incidents": incidents[:25],
+        "health_snapshot": health_snapshot,
+        "monitoring_limitations": [
+            "SYN/UDP/ICMP floods, DNS tunneling, and SSH/FTP brute-force telemetry are unmonitored without raw packet capture (Npcap/scapy) or OS authentication log forwarders.",
+            "Host socket telemetry observes active OS sockets passively and generates alerts without kernel-level packet dropping.",
+        ],
+        "recommendations": [
+            "Review pending correlated incidents and escalate repeated malicious source IPs.",
+            "Verify Web Control categories and custom WAF rules align with current application endpoints.",
+            "Keep firewall in Blocking Mode for active HTTP/HTTPS proxy & WAF enforcement.",
+        ],
+        "data_origin": "Live database security_events and correlated security_incidents (no synthetic traffic generated).",
     }
 
 
@@ -429,22 +511,118 @@ def _render_report_pdf(report: dict[str, Any], org_name: str) -> bytes:
 @router.get("/reports")
 def get_security_reports(
     period: str = Query(default="daily", pattern="^(daily|weekly|monthly)$"),
-    current_user: dict[str, Any] = Depends(get_current_user),
+    report_type: str = Query(default="summary"),
+    start_date: str = Query(default=""),
+    end_date: str = Query(default=""),
+    severity: str = Query(default="all"),
+    current_user: dict[str, Any] = Depends(require_permission("view_reports")),
 ) -> dict[str, Any]:
-    """Generate daily, weekly, or monthly attack statistics and blocked traffic reports."""
-    return _build_report_data(current_user["org_id"], period)
+    """Generate enterprise security statistics, incidents, and protocol reports."""
+    data = _build_report_data(
+        current_user["org_id"],
+        period,
+        report_type=report_type,
+        start_date=start_date,
+        end_date=end_date,
+        severity_filter=severity,
+    )
+    data.pop("filtered_events", None)
+    return data
+
+
+@router.get("/reports/csv")
+def download_security_report_csv(
+    period: str = Query(default="daily", pattern="^(daily|weekly|monthly)$"),
+    report_type: str = Query(default="summary"),
+    start_date: str = Query(default=""),
+    end_date: str = Query(default=""),
+    severity: str = Query(default="all"),
+    current_user: dict[str, Any] = Depends(require_permission("view_reports")),
+) -> Response:
+    """Export filtered security events report to RFC 4180 CSV."""
+    report = _build_report_data(
+        current_user["org_id"],
+        period,
+        report_type=report_type,
+        start_date=start_date,
+        end_date=end_date,
+        severity_filter=severity,
+    )
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "Event ID", "Timestamp", "Source IP", "Destination", "Protocol",
+        "Direction", "Attack Type", "Severity", "Detection Status",
+        "Firewall Action", "Matched Rule", "Endpoint",
+    ])
+    for r in report.get("filtered_events", []):
+        writer.writerow([
+            r["id"],
+            r["created_at"],
+            r["source_ip"],
+            r.get("destination_ip") or r.get("website_domain") or "",
+            r.get("protocol") or "HTTP",
+            r.get("direction") or "inbound",
+            r["attack_type"],
+            str(r["risk_level"]).upper(),
+            r.get("detection_status") or "",
+            r.get("enforcement_status") or "",
+            r["matched_rule"],
+            r["endpoint"],
+        ])
+    with get_db() as db:
+        record_audit_log(
+            db,
+            org_id=current_user["org_id"],
+            actor_user_id=current_user["id"],
+            actor_email=current_user["email"],
+            actor_role=current_user["role"],
+            action="report_exported_csv",
+            resource_type="report",
+            resource_id=f"{period}:{report_type}",
+            details={"period": period, "report_type": report_type, "rows": len(report.get("filtered_events", []))},
+        )
+    filename = f"sentinelwaf-{period}-{report_type}-report.csv"
+    return Response(
+        content=buf.getvalue().encode("utf-8"),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/reports/pdf")
 def download_security_report_pdf(
     period: str = Query(default="daily", pattern="^(daily|weekly|monthly)$"),
-    current_user: dict[str, Any] = Depends(get_current_user),
+    report_type: str = Query(default="summary"),
+    start_date: str = Query(default=""),
+    end_date: str = Query(default=""),
+    severity: str = Query(default="all"),
+    current_user: dict[str, Any] = Depends(require_permission("view_reports")),
 ) -> Response:
     """Generate and download a visual PDF security report with charts and plain-English explanations."""
-    report = _build_report_data(current_user["org_id"], period)
+    report = _build_report_data(
+        current_user["org_id"],
+        period,
+        report_type=report_type,
+        start_date=start_date,
+        end_date=end_date,
+        severity_filter=severity,
+    )
+    with get_db() as db:
+        record_audit_log(
+            db,
+            org_id=current_user["org_id"],
+            actor_user_id=current_user["id"],
+            actor_email=current_user["email"],
+            actor_role=current_user["role"],
+            action="report_exported_pdf",
+            resource_type="report",
+            resource_id=f"{period}:{report_type}",
+            details={"period": period, "report_type": report_type},
+        )
     org_name = current_user.get("organization", {}).get("name", "My Organization")
     pdf_bytes = _render_report_pdf(report, org_name)
-    filename = f"sentinelwaf-{period}-security-report.pdf"
+    filename = f"sentinelwaf-{period}-{report_type}-report.pdf"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
