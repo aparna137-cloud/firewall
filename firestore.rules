@@ -1,0 +1,177 @@
+rules_version = '2';
+
+// =============================================================================
+// SentinelWAF Hybrid Cloud Firestore Security Rules
+// Firebase Project ID: firewall-faf96
+// =============================================================================
+//
+// DEPLOYMENT INSTRUCTIONS (No CLI Required):
+//   1. Open the Firebase Console: https://console.firebase.google.com/
+//   2. Select project: firewall-faf96
+//   3. Navigate to: Firestore Database > Rules
+//   4. Copy and paste the entire contents of this file into the Rules editor.
+//   5. Click "Publish" to activate the rules.
+//
+// ARCHITECTURE & TRUST MODEL:
+//   - Authoritative Writer: The Python FastAPI backend using the Firebase Admin
+//     SDK is the SOLE writer to Cloud Firestore. Admin SDK requests bypass
+//     Security Rules on the server side.
+//   - Client Access: Web/mobile clients authenticate via Firebase Auth and have
+//     read-only access strictly scoped to their own organization (`orgId`),
+//     enforced via backend-minted custom claims (`request.auth.token.orgId`
+//     and `request.auth.token.role`).
+//   - All client writes (create, update, delete) are unconditionally denied.
+//
+// =============================================================================
+// Assumed Data Model (Written Exclusively by Backend Admin SDK)
+// =============================================================================
+//
+// Collection: organizations/{orgId}
+// Document ID: Stringified integer organization ID (e.g., "1")
+// Fields:
+//   - orgId: int (required) - Numeric organization ID
+//   - name: string (required) - Organization display name
+//   - deploymentPlan: string (required) - e.g., "self-hosted" | "cloud"
+//   - updatedAt: string (required) - ISO 8601 UTC timestamp
+//
+// Collection: organizations/{orgId}/members/{uid}
+// Document ID: Firebase Auth UID (or backend local user key)
+// Fields (Contains PII - email):
+//   - uid: string (required) - Firebase Auth UID
+//   - email: string (required, PII) - Member email address
+//   - role: string (required) - "super_admin" | "security_admin" | "security_analyst" | "viewer"
+//   - active: bool (required) - Membership active flag
+//   - linkedUserId: int (required) - SentinelWAF SQL user ID
+//   - updatedAt: string (required) - ISO 8601 UTC timestamp
+//
+// Collection: organizations/{orgId}/agents/{agentId}
+// Document ID: Sanitized agent hostname/ID
+// Fields:
+//   - agentId: string, hostname: string, osName: string, primaryCidr: string,
+//     firewallActive: bool, fwProfilesCount: int, status: string, lastHeartbeatAt: string
+//
+// Collection: organizations/{orgId}/alerts/{alertId}
+// Document ID: "alert_<id>"
+// Fields:
+//   - alertId: string, title: string, message: string, severity: string,
+//     category: string, sourceIp: string, actionTaken: string,
+//     acknowledged: bool, createdAt: string
+//
+// Collection: organizations/{orgId}/deviceSummaries/{ipKey}
+// Document ID: Underscore-delimited IP key (e.g., "192_168_1_10")
+// Fields:
+//   - ipAddress: string, macAddress: string, hostname: string, manufacturer: string,
+//     deviceType: string, status: string, allowlisted: bool, blocklisted: bool,
+//     isUnknown: bool, duplicateIpDetected: bool, firstSeen: string,
+//     lastSeen: string, updatedAt: string
+//
+// Collection: organizations/{orgId}/incidentSummaries/{incidentId}
+// Document ID: "inc_<id>"
+// Fields:
+//   - incidentId: int, title: string, category: string, severity: string,
+//     status: string, sourceIp: string, targetHost: string, eventCount: int,
+//     firstDetected: string, lastDetected: string, updatedAt: string
+//
+// Collection: organizations/{orgId}/liveMetrics/{metricId}
+// Document ID: Metric identifier string
+// Fields:
+//   - Backend-pushed real-time telemetry summary fields
+//
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Helper Functions
+    // =========================================================================
+
+    // Check if the caller is authenticated with Firebase Auth
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the caller's Firebase Auth UID matches the target user/member ID
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Check if the caller holds the backend-minted integer orgId claim matching {orgId}
+    function belongsToOrg(orgId) {
+      return isAuthenticated() &&
+             'orgId' in request.auth.token &&
+             request.auth.token.orgId != null &&
+             request.auth.token.orgId is int &&
+             string(request.auth.token.orgId) == orgId;
+    }
+
+    // Check if the caller has one of the expected backend-minted role claims
+    function hasRole(allowedRoles) {
+      return isAuthenticated() &&
+             'role' in request.auth.token &&
+             request.auth.token.role is string &&
+             request.auth.token.role in allowedRoles;
+    }
+
+    // Check if the caller is an organization administrator
+    function isOrgAdmin() {
+      return hasRole(['super_admin', 'security_admin']);
+    }
+
+    // =========================================================================
+    // Default Deny Fallback
+    // =========================================================================
+    // Explicitly deny all reads and writes on any path not explicitly matched below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Organizations & Tenant-Scoped Subcollections
+    // =========================================================================
+    match /organizations/{orgId} {
+      // Authenticated org members may read their own organization metadata
+      allow read: if belongsToOrg(orgId);
+      // Backend Admin SDK is the sole authoritative writer
+      allow write: if false;
+
+      // Members subcollection (contains member email PII):
+      // - Non-admin users (viewer, security_analyst) may ONLY read their own member doc
+      // - Org admins (super_admin, security_admin) may read/list all members in their org
+      match /members/{uid} {
+        allow read: if belongsToOrg(orgId) && (isOwner(uid) || isOrgAdmin());
+        allow write: if false;
+      }
+
+      // Gateway / host firewall agents telemetry
+      match /agents/{agentId} {
+        allow read: if belongsToOrg(orgId);
+        allow write: if false;
+      }
+
+      // Security alerts
+      match /alerts/{alertId} {
+        allow read: if belongsToOrg(orgId);
+        allow write: if false;
+      }
+
+      // Discovered LAN device summaries
+      match /deviceSummaries/{ipKey} {
+        allow read: if belongsToOrg(orgId);
+        allow write: if false;
+      }
+
+      // Security incident summaries
+      match /incidentSummaries/{incidentId} {
+        allow read: if belongsToOrg(orgId);
+        allow write: if false;
+      }
+
+      // Real-time live metrics
+      match /liveMetrics/{metricId} {
+        allow read: if belongsToOrg(orgId);
+        allow write: if false;
+      }
+    }
+  }
+}

@@ -461,6 +461,30 @@ def init_db(database_url: str | None = None) -> None:
         )
         """,
         f"""
+        CREATE TABLE IF NOT EXISTS lan_devices (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            ip_address TEXT NOT NULL,
+            mac_address TEXT NOT NULL DEFAULT 'Unknown',
+            hostname TEXT NOT NULL DEFAULT 'Unknown',
+            manufacturer TEXT NOT NULL DEFAULT 'Unknown',
+            device_type TEXT NOT NULL DEFAULT 'Unknown',
+            interface_name TEXT NOT NULL DEFAULT '',
+            subnet TEXT NOT NULL DEFAULT '',
+            is_gateway INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'Online',
+            previous_macs_json TEXT NOT NULL DEFAULT '[]',
+            duplicate_ip_detected INTEGER NOT NULL DEFAULT 0,
+            open_ports_json TEXT NOT NULL DEFAULT '[]',
+            suspicious_ports_json TEXT NOT NULL DEFAULT '[]',
+            allowlisted INTEGER NOT NULL DEFAULT 0,
+            blocklisted INTEGER NOT NULL DEFAULT 0,
+            is_newly_joined INTEGER NOT NULL DEFAULT 0,
+            first_seen TIMESTAMP DEFAULT {ts_default},
+            last_seen TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
+        f"""
         CREATE TABLE IF NOT EXISTS active_proxy_tunnels (
             id {pk},
             org_id INTEGER NOT NULL DEFAULT 1,
@@ -488,6 +512,19 @@ def init_db(database_url: str | None = None) -> None:
             created_at TIMESTAMP DEFAULT {ts_default}
         )
         """,
+        f"""
+        CREATE TABLE IF NOT EXISTS firebase_sync_log (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            collection_path TEXT NOT NULL,
+            document_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{{}}',
+            status TEXT NOT NULL DEFAULT 'queued',
+            error_message TEXT NOT NULL DEFAULT '',
+            synced_at TIMESTAMP,
+            created_at TIMESTAMP DEFAULT {ts_default}
+        )
+        """,
     ]
 
     with get_db(url) as db:
@@ -497,6 +534,7 @@ def init_db(database_url: str | None = None) -> None:
     # Run each column migration in its own transaction so PostgreSQL never aborts subsequent statements.
     migrations = [
         ("unified_security_configs", "pricing_tier", "TEXT NOT NULL DEFAULT 'community'"),
+        ("users", "firebase_uid", "TEXT NOT NULL DEFAULT ''"),
         ("unified_security_configs", "force_offline", "INTEGER NOT NULL DEFAULT 0"),
         ("firewall_configs", "blocked_ports_json", "TEXT NOT NULL DEFAULT '[]'"),
         ("firewall_configs", "auto_ban_high_risk_ips", "INTEGER NOT NULL DEFAULT 0"),

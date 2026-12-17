@@ -13,6 +13,7 @@ from app.modules import (
     audit_logs,
     auth,
     automated_response,
+    firebase_bridge,
     firewall_settings,
     gateway_api,
     incidents,
@@ -40,9 +41,11 @@ class RequestSample(BaseModel):
 async def lifespan(_app: FastAPI):
     init_db()
     system_monitor.start_background_monitor()
+    firebase_bridge.start_background_firebase_sync()
     try:
         yield
     finally:
+        firebase_bridge.stop_background_firebase_sync()
         system_monitor.stop_background_monitor()
 
 
@@ -95,6 +98,7 @@ def create_app() -> FastAPI:
     app.include_router(notifications.router)
     app.include_router(system_health.router)
     app.include_router(audit_logs.router)
+    app.include_router(firebase_bridge.router)
 
     return app
 

@@ -28,14 +28,14 @@ export function PricingPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="text-base font-semibold text-white">Affordable Pricing for Small Businesses & Developers</h3>
-        <p className="mt-1 text-xs text-slate-400">
-          Transparent pricing with a forever-free self-hosted option and offline support.
+        <h3 className="text-base font-bold text-[#2D1E18]">Deployment Plans &amp; Licensing</h3>
+        <p className="mt-1 text-xs text-[#6E5045]">
+          Transparent tiers with a forever-free self-hosted option and offline support.
         </p>
       </div>
 
       {notice && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-300">
+        <div className="rounded-xl border border-[#DBB06B] bg-[#FFF6E5] px-4 py-2 text-xs font-medium text-[#5C3D0E]">
           {notice}
         </div>
       )}
@@ -46,22 +46,22 @@ export function PricingPage() {
           return (
             <div
               key={plan.tier}
-              className={`flex flex-col justify-between rounded-2xl border p-6 ${
+              className={`flex flex-col justify-between rounded-2xl border p-6 transition ${
                 isCurrent
-                  ? 'border-indigo-500 bg-indigo-950/25 shadow-lg'
-                  : 'border-slate-800 bg-slate-900/70'
+                  ? 'border-[#E39A7B] bg-gradient-to-br from-[#FFFDF9] to-[#FFF2E8] shadow-md'
+                  : 'border-[#EED5BE] bg-[#FFFDF9]'
               }`}
             >
               <div>
-                <span className="inline-block rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] font-medium text-indigo-300">
+                <span className="inline-block rounded-full bg-[#FFD3AC]/55 px-3 py-0.5 text-[11px] font-bold text-[#6E4523]">
                   {plan.badge}
                 </span>
-                <h4 className="mt-3 text-lg font-bold text-white">{plan.name}</h4>
-                <p className="mt-1 text-2xl font-extrabold text-white">{plan.billing_label}</p>
-                <ul className="mt-4 space-y-2 text-xs text-slate-300">
+                <h4 className="mt-3 text-lg font-bold text-[#2D1E18]">{plan.name}</h4>
+                <p className="mt-1 text-2xl font-extrabold text-[#2D1E18]">{plan.billing_label}</p>
+                <ul className="mt-4 space-y-2 text-xs text-[#5C4339]">
                   {plan.features.map((f) => (
                     <li key={f} className="flex items-start gap-2">
-                      <span className="text-emerald-400">✓</span>
+                      <span className="font-bold text-[#9E4F30]">✓</span>
                       <span>{f}</span>
                     </li>
                   ))}
@@ -69,12 +69,13 @@ export function PricingPage() {
               </div>
 
               <button
+                type="button"
                 onClick={() => selectPlan(plan.tier)}
                 disabled={isCurrent}
-                className={`mt-6 w-full rounded-lg py-2.5 text-xs font-semibold transition ${
+                className={`mt-6 w-full rounded-xl py-2.5 text-xs font-bold transition ${
                   isCurrent
-                    ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30'
-                    : 'bg-indigo-600 text-white hover:bg-indigo-500'
+                    ? 'bg-[#FFF6E5] text-[#5C3D0E] border border-[#DBB06B]'
+                    : 'bg-[#E39A7B] text-[#2D1E18] hover:bg-[#d78665] cursor-pointer'
                 }`}
               >
                 {isCurrent ? 'Current Plan' : `Select ${plan.name}`}

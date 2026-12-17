@@ -89,6 +89,7 @@ export function SettingsPage({ firewallMode, onModeChange }) {
         severity: 'high',
         description: '',
       });
+      setMessage('Custom security rule added.');
       await loadAll();
     } catch (err) {
       setError(err.message);
@@ -108,27 +109,27 @@ export function SettingsPage({ firewallMode, onModeChange }) {
     await loadAll();
   };
 
-  if (!config) return <p className="text-sm text-slate-400">Loading firewall settings...</p>;
+  if (!config) return <p className="text-sm text-[#6E5045]">Loading firewall settings...</p>;
 
   return (
     <div className="space-y-6">
       {message && (
-        <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-300">
+        <div className="rounded-xl border border-[#DBB06B] bg-[#FFF6E5] px-4 py-2 text-xs font-medium text-[#5C3D0E]">
           {message}
         </div>
       )}
       {error && (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-300">
+        <div className="rounded-xl border border-[#E06D60] bg-[#FFB5AB]/30 px-4 py-2 text-xs font-medium text-[#7A1E17]">
           {error}
         </div>
       )}
 
-      <form onSubmit={saveSettings} className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
+      <form onSubmit={saveSettings} className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-5 space-y-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-white">Protection Mode, Rate Limits & IP Restrictions</h3>
+          <h3 className="text-sm font-bold text-[#2D1E18]">Protection Mode, Rate Limits &amp; IP Restrictions</h3>
           <button
             type="submit"
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+            className="rounded-xl bg-[#E39A7B] px-4 py-2 text-xs font-bold text-[#2D1E18] hover:bg-[#d78665] cursor-pointer"
           >
             Save Settings
           </button>
@@ -136,36 +137,36 @@ export function SettingsPage({ firewallMode, onModeChange }) {
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4 text-xs">
           <div>
-            <label className="mb-1 block text-slate-400">Firewall Mode</label>
+            <label className="mb-1 block font-semibold text-[#6E5045]">Firewall Mode</label>
             <select
               value={config.mode}
               onChange={(e) => setConfig({ ...config, mode: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
             >
               <option value="blocking">Blocking Mode (Enforce)</option>
               <option value="monitoring">Monitoring Mode (Log Only)</option>
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-slate-400">Rate Limit (Req / Window)</label>
+            <label className="mb-1 block font-semibold text-[#6E5045]">Rate Limit (Req / Window)</label>
             <input
               type="number"
               value={config.rate_limit_requests}
               onChange={(e) => setConfig({ ...config, rate_limit_requests: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-slate-400">Window (Seconds)</label>
+            <label className="mb-1 block font-semibold text-[#6E5045]">Window (Seconds)</label>
             <input
               type="number"
               value={config.rate_limit_window_seconds}
               onChange={(e) => setConfig({ ...config, rate_limit_window_seconds: e.target.value })}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-slate-400">ML Anomaly Sensitivity ({config.ml_sensitivity})</label>
+            <label className="mb-1 block font-semibold text-[#6E5045]">ML Anomaly Sensitivity ({config.ml_sensitivity})</label>
             <input
               type="range"
               min="0.2"
@@ -173,43 +174,43 @@ export function SettingsPage({ firewallMode, onModeChange }) {
               step="0.05"
               value={config.ml_sensitivity}
               onChange={(e) => setConfig({ ...config, ml_sensitivity: e.target.value })}
-              className="mt-2 w-full"
+              className="mt-2 w-full accent-[#E39A7B]"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3 text-xs">
           <div>
-            <label className="mb-1 block text-slate-400">IP Allowlist (comma-separated)</label>
+            <label className="mb-1 block font-semibold text-[#6E5045]">IP Allowlist (comma-separated)</label>
             <input
               value={allowlistText}
               onChange={(e) => setAllowlistText(e.target.value)}
               placeholder="10.0.0.1, 192.168.1.50"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-slate-400">IP / Domain Blocklist (comma-separated)</label>
+            <label className="mb-1 block font-semibold text-[#6E5045]">IP / Domain Blocklist (comma-separated)</label>
             <input
               value={blocklistText}
               onChange={(e) => setBlocklistText(e.target.value)}
               placeholder="203.0.113.42, google.com"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
             />
           </div>
           <div>
-            <label className="mb-1 block text-slate-400">Blocked Ports (comma-separated)</label>
+            <label className="mb-1 block font-semibold text-[#6E5045]">Blocked Ports (comma-separated)</label>
             <input
               value={blockedPortsText}
               onChange={(e) => setBlockedPortsText(e.target.value)}
               placeholder="22, 3389, 9000"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
             />
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-3 text-xs">
-          <label className="flex items-center gap-2.5 text-slate-200 cursor-pointer">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EED5BE] bg-[#FAF0E6]/65 px-4 py-3 text-xs">
+          <label className="flex items-center gap-2.5 text-[#2D1E18] cursor-pointer">
             <input
               type="checkbox"
               checked={Boolean(config.auto_ban_high_risk_ips)}
@@ -218,7 +219,7 @@ export function SettingsPage({ firewallMode, onModeChange }) {
             />
             <span>
               <strong>Auto-Ban High-Risk IPs Without Admin Approval</strong>
-              <span className="ml-2 text-slate-400">
+              <span className="ml-2 text-[#6E5045]">
                 (When checked, critical attacker IPs are added to the IP Blocklist automatically; when unchecked, they wait in the Admin Approval queue below.)
               </span>
             </span>
@@ -226,44 +227,46 @@ export function SettingsPage({ firewallMode, onModeChange }) {
         </div>
       </form>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
-        <h3 className="mb-3 text-sm font-semibold text-white">
+      <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-5 shadow-sm">
+        <h3 className="mb-3 text-sm font-bold text-[#2D1E18]">
           Automated Response Recommendations (Requires Admin Approval)
         </h3>
         <div className="space-y-2.5 text-xs">
           {recommendations.map((rec) => (
             <div
               key={rec.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3.5"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EED5BE] bg-[#FAF0E6]/65 p-3.5"
             >
               <div>
-                <p className="font-semibold text-white">{rec.title}</p>
-                <p className="mt-0.5 text-slate-400">{rec.reason}</p>
+                <p className="font-bold text-[#2D1E18]">{rec.title}</p>
+                <p className="mt-0.5 text-[#6E5045]">{rec.reason}</p>
               </div>
               <div className="flex items-center gap-2">
                 {rec.status === 'pending' ? (
                   <>
                     <button
+                      type="button"
                       onClick={() => decideRec(rec.id, 'approve')}
-                      className="rounded-md bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500"
+                      className="rounded-xl bg-[#E39A7B] px-3 py-1.5 font-bold text-[#2D1E18] hover:bg-[#d78665] cursor-pointer"
                     >
-                      Approve & Enforce
+                      Approve &amp; Enforce
                     </button>
                     <button
+                      type="button"
                       onClick={() => decideRec(rec.id, 'reject')}
-                      className="rounded-md border border-slate-700 px-3 py-1.5 text-slate-300 hover:bg-slate-800"
+                      className="rounded-xl border border-[#E6CBB3] bg-[#FFFDF9] px-3 py-1.5 text-[#6E5045] hover:bg-[#FAF0E6] cursor-pointer"
                     >
                       Reject
                     </button>
                   </>
                 ) : (
                   <span
-                    className={`rounded-full px-3 py-1 uppercase ${
+                    className={`rounded-full px-3 py-1 font-semibold uppercase ${
                       rec.status === 'auto_enforced'
-                        ? 'bg-cyan-500/15 text-cyan-300'
+                        ? 'bg-[#FFD3AC]/60 text-[#6E4523]'
                         : rec.status === 'approved'
-                        ? 'bg-emerald-500/15 text-emerald-300'
-                        : 'bg-slate-800 text-slate-300'
+                        ? 'bg-[#FFF6E5] text-[#5C3D0E]'
+                        : 'bg-[#FAF0E6] text-[#7C5C4E]'
                     }`}
                   >
                     {rec.status === 'auto_enforced' ? 'Auto-Enforced' : rec.status}
@@ -273,13 +276,13 @@ export function SettingsPage({ firewallMode, onModeChange }) {
             </div>
           ))}
           {!recommendations.length && (
-            <p className="text-slate-500">No automated rule recommendations queued.</p>
+            <p className="text-[#967568]">No automated rule recommendations queued.</p>
           )}
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-white">OWASP CRS & Custom Security Rules</h3>
+      <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-5 space-y-4 shadow-sm">
+        <h3 className="text-sm font-bold text-[#2D1E18]">OWASP CRS &amp; Custom Security Rules</h3>
 
         <form onSubmit={addCustomRule} className="grid grid-cols-1 gap-2.5 md:grid-cols-6 text-xs">
           <input
@@ -287,66 +290,68 @@ export function SettingsPage({ firewallMode, onModeChange }) {
             value={newRule.rule_code}
             onChange={(e) => setNewRule({ ...newRule, rule_code: e.target.value })}
             placeholder="Code (CUST-101)"
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+            className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
           />
           <input
             required
             value={newRule.name}
             onChange={(e) => setNewRule({ ...newRule, name: e.target.value })}
             placeholder="Rule Name"
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+            className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
           />
           <input
             required
             value={newRule.category}
             onChange={(e) => setNewRule({ ...newRule, category: e.target.value })}
             placeholder="Category (SSRF)"
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+            className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
           />
           <input
             required
             value={newRule.pattern}
             onChange={(e) => setNewRule({ ...newRule, pattern: e.target.value })}
             placeholder="Regex Pattern"
-            className="md:col-span-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono"
+            className="md:col-span-2 rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18] font-mono"
           />
           <button
             type="submit"
-            className="rounded-lg bg-indigo-600 px-3 py-2 font-semibold text-white hover:bg-indigo-500"
+            className="rounded-xl bg-[#E39A7B] px-3 py-2 font-bold text-[#2D1E18] hover:bg-[#d78665] cursor-pointer"
           >
             Add Custom Rule
           </button>
         </form>
 
-        <div className="divide-y divide-slate-800 text-xs">
+        <div className="divide-y divide-[#F3DFCE] text-xs">
           {rules.map((r) => (
             <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div>
-                <p className="font-semibold text-white">
+                <p className="font-bold text-[#2D1E18]">
                   {r.rule_code} — {r.name}{' '}
-                  <span className="ml-1 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                  <span className="ml-1 rounded-full bg-[#FFD3AC]/50 px-2 py-0.5 text-[10px] font-semibold text-[#6E4523]">
                     {r.is_custom ? 'Custom' : 'OWASP CRS'}
                   </span>
                 </p>
-                <p className="mt-0.5 text-slate-400">
+                <p className="mt-0.5 text-[#7C5C4E]">
                   Category: {r.category} · Severity: {r.severity}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={() => toggleRule(r)}
-                  className={`rounded-md px-3 py-1 font-medium ${
+                  className={`rounded-xl px-3 py-1 font-semibold cursor-pointer ${
                     r.enabled
-                      ? 'bg-emerald-500/15 text-emerald-300'
-                      : 'bg-slate-800 text-slate-400'
+                      ? 'bg-[#FFF6E5] text-[#5C3D0E] border border-[#DBB06B]'
+                      : 'bg-[#FAF0E6] text-[#8B6A5C] border border-[#E6CBB3]'
                   }`}
                 >
                   {r.enabled ? 'Enabled' : 'Disabled'}
                 </button>
                 {r.is_custom && (
                   <button
+                    type="button"
                     onClick={() => deleteCustomRule(r.id)}
-                    className="rounded-md border border-rose-500/30 px-2.5 py-1 text-rose-300 hover:bg-rose-500/10"
+                    className="rounded-xl border border-[#E06D60] bg-[#FFB5AB]/30 px-2.5 py-1 font-semibold text-[#7A1E17] hover:bg-[#FFB5AB]/60 cursor-pointer"
                   >
                     Delete
                   </button>

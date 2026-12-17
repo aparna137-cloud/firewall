@@ -152,10 +152,16 @@ def register(payload: RegisterRequest, request: Request) -> dict[str, Any]:
         user = db.fetchone("SELECT * FROM users WHERE id = ?", (user_id,))
         org = db.fetchone("SELECT * FROM organizations WHERE id = ?", (org_id,))
 
+    from app.modules.firebase_bridge import mint_firebase_custom_token
+
+    fb_uid = str((user or {}).get("firebase_uid") or f"local_user_{user_id}")
+    firebase_custom_token = mint_firebase_custom_token(fb_uid, org_id, "admin")
+
     return {
         "access_token": token,
         "token_type": "bearer",
         "expires_at": exp,
+        "firebase_custom_token": firebase_custom_token,
         "user": _serialize_user(user, org),  # type: ignore[arg-type]
     }
 
@@ -220,10 +226,16 @@ def login(payload: LoginRequest, request: Request) -> dict[str, Any]:
             source_ip=client_ip,
         )
 
+    from app.modules.firebase_bridge import mint_firebase_custom_token
+
+    fb_uid = str(user.get("firebase_uid") or f"local_user_{int(user['id'])}")
+    firebase_custom_token = mint_firebase_custom_token(fb_uid, int(user["org_id"]), str(user["role"]))
+
     return {
         "access_token": token,
         "token_type": "bearer",
         "expires_at": exp,
+        "firebase_custom_token": firebase_custom_token,
         "user": _serialize_user(user, org),  # type: ignore[arg-type]
     }
 

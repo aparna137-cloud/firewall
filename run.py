@@ -39,6 +39,27 @@ def _stream_output(proc: subprocess.Popen[str], prefix: str) -> None:
         proc.stdout.close()
 
 
+def _win_kernel32():
+    """Return kernel32 configured with 64-bit-safe Job Object handle signatures."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.SetInformationJobObject.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+    ]
+    kernel32.SetInformationJobObject.restype = wintypes.BOOL
+    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+    kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel32.TerminateJobObject.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    return kernel32
+
+
 def _create_kill_on_close_job() -> int | None:
     """Create a Windows Job Object configured to kill its process tree on close."""
     if os.name != "nt":
@@ -80,7 +101,7 @@ def _create_kill_on_close_job() -> int | None:
             ("PeakJobMemoryUsed", ctypes.c_size_t),
         ]
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32 = _win_kernel32()
     job = kernel32.CreateJobObjectW(None, None)
     if not job:
         return None
@@ -100,7 +121,7 @@ def _assign_to_job(job: int | None, proc: subprocess.Popen[str]) -> bool:
     """Assign a Windows child process to a Job Object."""
     if os.name != "nt" or not job:
         return False
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32 = _win_kernel32()
     return bool(kernel32.AssignProcessToJobObject(wintypes.HANDLE(job), wintypes.HANDLE(int(proc._handle))))
 
 
@@ -108,7 +129,7 @@ def _close_job(job: int | None, terminate: bool) -> None:
     """Terminate (if requested) and close a Windows Job Object handle."""
     if os.name != "nt" or not job:
         return
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32 = _win_kernel32()
     if terminate:
         kernel32.TerminateJobObject(wintypes.HANDLE(job), 0)
     kernel32.CloseHandle(wintypes.HANDLE(job))
@@ -172,9 +193,28 @@ def _wait_for_port(proc: subprocess.Popen[str], host: str, port: int, timeout: f
     return _is_port_open(host, port)
 
 
+def _load_dotenv_into(env: dict[str, str], dotenv_path: Path) -> None:
+    """Populate missing env keys from a local .env file without overriding explicit OS variables."""
+    if not dotenv_path.is_file():
+        return
+    try:
+        for raw_line in dotenv_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key and val and not env.get(key):
+                env[key] = val
+    except OSError:
+        pass
+
+
 def _sanitize_local_env(env: dict[str, str]) -> dict[str, str]:
-    """Drop Docker-only service hostnames (e.g. from VS Code .env injection) so local SQLite/memory fallback works."""
+    """Load root .env and drop Docker-only service hostnames so local SQLite/memory fallback works."""
     cleaned = env.copy()
+    _load_dotenv_into(cleaned, ROOT_DIR / ".env")
     cleaned["PYTHONUNBUFFERED"] = "1"
     cleaned.setdefault("SENTINEL_SYSTEM_MONITOR", "1")
     stripped: list[str] = []
@@ -267,7 +307,7 @@ def main() -> int:
         _log("runner", "Error: Port 8000 is already in use. Stop any existing backend or Docker container (docker compose down) first.")
         return 1
 
-    backend_cmd = [sys.executable, "-m", "uvicorn", "app.main:app", "--port", "8000"]
+    backend_cmd = [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"]
     if not args.no_reload:
         backend_cmd.append("--reload")
 

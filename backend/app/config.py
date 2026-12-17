@@ -2,7 +2,33 @@
 
 from functools import lru_cache
 import os
+from pathlib import Path
+from urllib.parse import urlparse
+from dotenv import dotenv_values
 from pydantic import BaseModel
+
+_ROOT_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
+
+
+def _load_root_env() -> None:
+    """Load root .env defaults without overriding explicit env vars or Docker-only hostnames locally."""
+    if not _ROOT_ENV_PATH.is_file():
+        return
+    in_docker = Path("/.dockerenv").exists()
+    for key, val in dotenv_values(_ROOT_ENV_PATH).items():
+        if not key or val is None or val == "" or key in os.environ:
+            continue
+        if not in_docker and key in ("DATABASE_URL", "REDIS_URL"):
+            try:
+                host = urlparse(val).hostname
+                if (key == "DATABASE_URL" and host == "postgres") or (key == "REDIS_URL" and host == "redis"):
+                    continue
+            except ValueError:
+                pass
+        os.environ[key] = val
+
+
+_load_root_env()
 
 
 class Settings(BaseModel):
@@ -19,7 +45,7 @@ class Settings(BaseModel):
         origin.strip()
         for origin in os.getenv(
             "CORS_ORIGINS",
-            "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://localhost:8080",
+            "http://localhost:3000,http://localhost:5173,http://127.0.0.1:5173",
         ).split(",")
         if origin.strip()
     ]

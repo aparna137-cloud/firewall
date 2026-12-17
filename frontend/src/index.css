@@ -2,6 +2,59 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --fw-peach: #FFD3AC;
+  --fw-coral: #FFB5AB;
+  --fw-terracotta: #E39A7B;
+  --fw-sand: #DBB06B;
+  --fw-bg: #FDF7F1;
+  --fw-surface: #FFFDF9;
+  --fw-cream: #FAF0E6;
+  --fw-border: #EED5BE;
+  --fw-ink: #2D1E18;
+  --fw-umber: #6E5045;
+}
+
 body {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--fw-bg);
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(255, 211, 172, 0.35), transparent 36%),
+    radial-gradient(circle at 88% 12%, rgba(255, 181, 171, 0.25), transparent 32%),
+    radial-gradient(circle at 75% 92%, rgba(219, 176, 107, 0.2), transparent 36%);
+  background-attachment: fixed;
+  color: var(--fw-ink);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #FAF0E6;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #E39A7B;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #C97D5E;
+}
+
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-slide {
+  animation: fadeSlideIn 0.24s ease-out;
 }

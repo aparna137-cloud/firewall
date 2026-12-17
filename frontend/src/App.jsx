@@ -128,8 +128,8 @@ function AppShell() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#070c18] text-sm text-slate-400">
-        Loading SentinelWAF...
+      <div className="flex min-h-screen items-center justify-center bg-[#FDF7F1] text-sm font-medium text-[#6E5045]">
+        Loading SentinelWAF Intelligent Firewall...
       </div>
     );
   }

@@ -76,17 +76,17 @@ export function ThreatIntelPage() {
 
   return (
     <div className="space-y-5 text-xs">
-      <div className="rounded-lg border border-slate-800 bg-[#0d1526] p-4 space-y-2">
+      <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-4 shadow-sm space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-white">Threat Intelligence & IP Reputation</h2>
-            <p className="text-slate-400">
-              Evidence-based indicator reputation for Organization: <strong className="text-slate-200">{data?.organization_name}</strong>. Normal connection appearances are never labeled malicious without rule/attack evidence.
+            <h2 className="text-base font-bold text-[#2D1E18]">Threat Intelligence & IP Reputation</h2>
+            <p className="text-[#6E5045]">
+              Evidence-based indicator reputation for Organization: <strong className="text-[#2D1E18]">{data?.organization_name}</strong>. Normal connection appearances are never labeled malicious without rule/attack evidence.
             </p>
           </div>
           <div className="flex gap-2">
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search IP or reason..." className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200" />
-            <select value={repFilter} onChange={(e) => setRepFilter(e.target.value)} className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200">
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search IP or reason..." className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none" />
+            <select value={repFilter} onChange={(e) => setRepFilter(e.target.value)} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none">
               <option value="all">All Reputations</option>
               {['Malicious', 'Suspicious', 'Blocklisted', 'Allowlisted', 'Neutral / Observed'].map((r) => (
                 <option key={r} value={r}>{r}</option>
@@ -94,23 +94,23 @@ export function ThreatIntelPage() {
             </select>
           </div>
         </div>
-        {msg && <p className="rounded border border-emerald-700/60 bg-emerald-950/40 px-3 py-1.5 text-emerald-300">{msg}</p>}
-        {err && <p className="rounded border border-rose-700/60 bg-rose-950/40 px-3 py-1.5 text-rose-300">{err}</p>}
+        {msg && <p className="rounded-xl border border-[#DBB06B] bg-[#DBB06B]/20 px-3 py-1.5 text-[#5C3D0E] font-medium">{msg}</p>}
+        {err && <p className="rounded-xl border border-[#E06D60] bg-[#FFB5AB]/30 px-3 py-1.5 text-[#7A1E17]">{err}</p>}
       </div>
 
       {/* Blocklist / Allowlist Policy Controls */}
       {canManage && (
-        <div className="rounded-lg border border-slate-800 bg-[#0d1526] p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-white">Manage Blocklist & Allowlist (Confirmation Required)</h3>
+        <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-4 shadow-sm space-y-3">
+          <h3 className="text-sm font-semibold text-[#2D1E18]">Manage Blocklist & Allowlist (Confirmation Required)</h3>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
-            <input value={ipInput} onChange={(e) => setIpInput(e.target.value)} placeholder="IP Address (e.g. 203.0.113.50)" className="rounded border border-slate-700 bg-[#090f1d] px-3 py-1.5 text-slate-200" />
-            <input value={reasonInput} onChange={(e) => setReasonInput(e.target.value)} placeholder="Evidence / Policy Reason (required)" className="sm:col-span-2 rounded border border-slate-700 bg-[#090f1d] px-3 py-1.5 text-slate-200" />
+            <input value={ipInput} onChange={(e) => setIpInput(e.target.value)} placeholder="IP Address (e.g. 203.0.113.50)" className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none" />
+            <input value={reasonInput} onChange={(e) => setReasonInput(e.target.value)} placeholder="Evidence / Policy Reason (required)" className="sm:col-span-2 rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none" />
             <div className="flex gap-2">
               <button
                 type="button"
                 disabled={!ipInput.trim() || reasonInput.trim().length < 3}
                 onClick={() => setConfirmModal({ type: 'block', ip: ipInput.trim(), reason: reasonInput.trim(), title: `Block IP ${ipInput.trim()}?`, message: `Are you sure you want to add ${ipInput.trim()} to the organization blocklist? Reason: ${reasonInput.trim()}` })}
-                className="flex-1 rounded bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                className="flex-1 rounded-xl bg-[#FFB5AB] px-3 py-1.5 font-semibold text-[#5B1711] hover:bg-[#f79d91] disabled:opacity-50"
               >
                 Block IP
               </button>
@@ -118,7 +118,7 @@ export function ThreatIntelPage() {
                 type="button"
                 disabled={!ipInput.trim() || reasonInput.trim().length < 3}
                 onClick={() => setConfirmModal({ type: 'allow', ip: ipInput.trim(), reason: reasonInput.trim(), title: `Allowlist IP ${ipInput.trim()}?`, message: `Add ${ipInput.trim()} as trusted allowlisted infrastructure?` })}
-                className="flex-1 rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                className="flex-1 rounded-xl bg-[#DBB06B] px-3 py-1.5 font-semibold text-[#2D1E18] hover:bg-[#cfa057] disabled:opacity-50"
               >
                 Allowlist IP
               </button>
@@ -128,9 +128,9 @@ export function ThreatIntelPage() {
       )}
 
       {/* Indicators Table */}
-      <div className="rounded-lg border border-slate-800 bg-[#0d1526] overflow-x-auto">
+      <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] shadow-sm overflow-x-auto">
         <table className="w-full text-left">
-          <thead className="border-b border-slate-800 bg-[#090f1d] uppercase text-slate-400">
+          <thead className="border-b border-[#EED5BE] bg-[#FAF0E6] uppercase text-[#6E5045]">
             <tr>
               <th className="px-3 py-2.5">IP Indicator</th>
               <th className="px-3 py-2.5">Reputation</th>
@@ -141,28 +141,28 @@ export function ThreatIntelPage() {
               <th className="px-3 py-2.5 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800">
+          <tbody className="divide-y divide-[#F1DEC9]">
             {(data?.indicators || []).map((ind) => (
-              <tr key={ind.indicator} className="hover:bg-slate-800/30">
-                <td className="px-3 py-2.5 font-mono font-semibold text-sky-300">
+              <tr key={ind.indicator} className="hover:bg-[#FFD3AC]/15">
+                <td className="px-3 py-2.5 font-mono font-semibold text-[#7A3519]">
                   {ind.indicator}
-                  {ind.is_private && <span className="ml-1.5 text-[10px] text-slate-400">(Local/Private)</span>}
+                  {ind.is_private && <span className="ml-1.5 text-[10px] text-[#8B6A5C]">(Local/Private)</span>}
                 </td>
-                <td className="px-3 py-2.5 font-semibold text-white">{ind.reputation}</td>
-                <td className="px-3 py-2.5 text-slate-300">{Math.round(ind.confidence * 100)}%</td>
+                <td className="px-3 py-2.5 font-semibold text-[#2D1E18]">{ind.reputation}</td>
+                <td className="px-3 py-2.5 text-[#5C4339]">{Math.round(ind.confidence * 100)}%</td>
                 <td className="px-3 py-2.5 max-w-sm">
-                  <p className="text-slate-200">{ind.reason}</p>
-                  <p className="text-[11px] text-slate-400">Source: {ind.provider} · Retrieved {formatIST(ind.retrieved_at)}</p>
+                  <p className="text-[#2D1E18]">{ind.reason}</p>
+                  <p className="text-[11px] text-[#8B6A5C]">Source: {ind.provider} · Retrieved {formatIST(ind.retrieved_at)}</p>
                 </td>
-                <td className="px-3 py-2.5 text-slate-300">{ind.total_events} ({ind.confirmed_attacks} / {ind.suspicious_events})</td>
-                <td className="px-3 py-2.5 whitespace-nowrap text-slate-400">{formatIST(ind.last_seen)}</td>
+                <td className="px-3 py-2.5 text-[#5C4339]">{ind.total_events} ({ind.confirmed_attacks} / {ind.suspicious_events})</td>
+                <td className="px-3 py-2.5 whitespace-nowrap text-[#8B6A5C]">{formatIST(ind.last_seen)}</td>
                 <td className="px-3 py-2.5 text-right space-x-1.5 whitespace-nowrap">
-                  <button type="button" onClick={() => runLookup(ind.indicator)} className="rounded border border-slate-700 px-2 py-1 text-sky-300 hover:bg-slate-800">Lookup</button>
+                  <button type="button" onClick={() => runLookup(ind.indicator)} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1 text-[#7A3519] font-medium hover:bg-[#FFD3AC]/60">Lookup</button>
                   {canManage && !ind.is_blocklisted && !ind.is_private && (
                     <button
                       type="button"
                       onClick={() => setConfirmModal({ type: 'block', ip: ind.indicator, reason: ind.reason, title: `Block ${ind.indicator}?`, message: `Confirm blocking ${ind.indicator}. Evidence: ${ind.reason}` })}
-                      className="rounded border border-rose-700/60 px-2 py-1 text-rose-300 hover:bg-rose-950/40"
+                      className="rounded-xl border border-[#E06D60] bg-[#FFB5AB]/30 px-2.5 py-1 text-[#7A1E17] font-medium hover:bg-[#FFB5AB]/60"
                     >
                       Block
                     </button>
@@ -171,7 +171,7 @@ export function ThreatIntelPage() {
                     <button
                       type="button"
                       onClick={() => setConfirmModal({ type: 'unblock', ip: ind.indicator, title: `Unblock ${ind.indicator}?`, message: `Remove ${ind.indicator} from organization blocklist?` })}
-                      className="rounded border border-amber-700/60 px-2 py-1 text-amber-300 hover:bg-amber-950/40"
+                      className="rounded-xl border border-[#E39A7B] bg-[#FFD3AC]/50 px-2.5 py-1 text-[#7A3519] font-medium hover:bg-[#FFD3AC]/80"
                     >
                       Unblock
                     </button>
@@ -184,14 +184,14 @@ export function ThreatIntelPage() {
       </div>
 
       {lookupResult && (
-        <div className="rounded-lg border border-sky-700/50 bg-[#0d1526] p-4 space-y-2">
+        <div className="rounded-2xl border border-[#E39A7B] bg-[#FFD3AC]/20 p-4 shadow-sm space-y-2">
           <div className="flex justify-between">
-            <h4 className="font-semibold text-white">External Provider Lookup: {lookupResult.ip}</h4>
-            <button type="button" onClick={() => setLookupResult(null)} className="text-slate-400 hover:text-white">Close</button>
+            <h4 className="font-semibold text-[#2D1E18]">External Provider Lookup: {lookupResult.ip}</h4>
+            <button type="button" onClick={() => setLookupResult(null)} className="text-[#8B6A5C] hover:text-[#2D1E18]">Close</button>
           </div>
           {(lookupResult.provider_results || []).map((r, i) => (
-            <p key={i} className="text-slate-300">
-              <strong>{r.provider}:</strong> {r.reputation} ({Math.round((r.confidence || 0) * 100)}%) — {r.detail}
+            <p key={i} className="text-[#5C4339]">
+              <strong className="text-[#2D1E18]">{r.provider}:</strong> {r.reputation} ({Math.round((r.confidence || 0) * 100)}%) — {r.detail}
             </p>
           ))}
         </div>
@@ -199,13 +199,13 @@ export function ThreatIntelPage() {
 
       {/* Providers & Suspicious Domains */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border border-slate-800 bg-[#0d1526] p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-white">Threat Intelligence Providers (Optional Integrations)</h3>
+        <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-4 shadow-sm space-y-3">
+          <h3 className="text-sm font-semibold text-[#2D1E18]">Threat Intelligence Providers (Optional Integrations)</h3>
           {(data?.providers || []).map((p) => (
-            <div key={p.provider_key} className="rounded border border-slate-800 bg-[#090f1d] p-3 space-y-2">
+            <div key={p.provider_key} className="rounded-xl border border-[#EED5BE] bg-[#FAF0E6]/65 p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-white">{p.display_name}</span>
-                <span className={p.enabled ? 'text-emerald-300' : 'text-slate-400'}>
+                <span className="font-semibold text-[#2D1E18]">{p.display_name}</span>
+                <span className={p.enabled ? 'font-medium text-[#5C3D0E]' : 'text-[#8B6A5C]'}>
                   {p.enabled ? (p.api_configured ? 'Enabled & Configured' : 'Enabled (Key Required)') : 'Disabled'}
                 </span>
               </div>
@@ -216,9 +216,9 @@ export function ThreatIntelPage() {
                     value={providerKeyInputs[p.provider_key] || ''}
                     onChange={(e) => setProviderKeyInputs((prev) => ({ ...prev, [p.provider_key]: e.target.value }))}
                     placeholder="Optional API Key..."
-                    className="flex-1 rounded border border-slate-700 bg-slate-950 px-2.5 py-1 text-slate-200"
+                    className="flex-1 rounded-xl border border-[#E6CBB3] bg-[#FFFDF9] px-2.5 py-1 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none"
                   />
-                  <button type="button" onClick={() => saveProvider(p)} className="rounded border border-slate-700 px-3 py-1 text-slate-200 hover:bg-slate-800">
+                  <button type="button" onClick={() => saveProvider(p)} className="rounded-xl border border-[#E6CBB3] bg-[#FFFDF9] px-3 py-1 font-medium text-[#2D1E18] hover:bg-[#FFD3AC]/60">
                     {p.enabled ? 'Disable / Update' : 'Enable Provider'}
                   </button>
                 </div>
@@ -227,19 +227,19 @@ export function ThreatIntelPage() {
           ))}
         </div>
 
-        <div className="rounded-lg border border-slate-800 bg-[#0d1526] p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-white">Suspicious / Policy-Blocked Domains ({(data?.suspicious_domains || []).length})</h3>
+        <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-4 shadow-sm space-y-3">
+          <h3 className="text-sm font-semibold text-[#2D1E18]">Suspicious / Policy-Blocked Domains ({(data?.suspicious_domains || []).length})</h3>
           <div className="max-h-60 overflow-y-auto space-y-1.5">
             {(data?.suspicious_domains || []).map((d) => (
-              <div key={d.domain} className="flex items-center justify-between rounded border border-slate-800 bg-[#090f1d] px-3 py-2">
+              <div key={d.domain} className="flex items-center justify-between rounded-xl border border-[#EED5BE] bg-[#FAF0E6]/65 px-3 py-2">
                 <div>
-                  <p className="font-mono text-sky-300">{d.domain}</p>
-                  <p className="text-[11px] text-slate-400">{d.reputation} · {d.provider}</p>
+                  <p className="font-mono font-medium text-[#7A3519]">{d.domain}</p>
+                  <p className="text-[11px] text-[#8B6A5C]">{d.reputation} · {d.provider}</p>
                 </div>
-                <span className="font-bold text-white">{d.event_count} hits</span>
+                <span className="font-bold text-[#2D1E18]">{d.event_count} hits</span>
               </div>
             ))}
-            {!(data?.suspicious_domains || []).length && <p className="text-slate-500">No suspicious domains recorded.</p>}
+            {!(data?.suspicious_domains || []).length && <p className="text-[#967568]">No suspicious domains recorded.</p>}
           </div>
         </div>
       </div>

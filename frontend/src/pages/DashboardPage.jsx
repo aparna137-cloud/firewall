@@ -43,7 +43,7 @@ const PRESETS = {
   },
 };
 
-export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onNavigate }) {
+export function DashboardPage({ firewallMode, onModeChange, onNavigate }) {
   const [summary, setSummary] = useState(null);
   const [sim, setSim] = useState(PRESETS.sqli);
   const [simResult, setSimResult] = useState(null);
@@ -53,8 +53,7 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
   const [aiAnswer, setAiAnswer] = useState('');
   const [explainedAlert, setExplainedAlert] = useState(null);
 
-  // Drill-down detail panel state when clicking any of the 3 KPI cards
-  const [selectedCard, setSelectedCard] = useState(null); // 'attacks' | 'blocked' | 'allowed' | null
+  const [selectedCard, setSelectedCard] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailData, setDetailData] = useState({ events: [], recommendations: [] });
 
@@ -164,18 +163,19 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-indigo-500/30 bg-indigo-950/25 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#FFD3AC] bg-gradient-to-r from-[#FFF7EE] to-[#FFF0ED] p-5 shadow-sm">
         <div>
-          <h3 className="text-sm font-semibold text-white">One-Click Security</h3>
-          <p className="mt-1 text-xs text-slate-300">
+          <h3 className="text-sm font-bold text-[#2D1E18]">One-Click Security</h3>
+          <p className="mt-1 text-xs text-[#6E5045]">
             Automatically configure Blocking Mode, OWASP CRS rules, safe rate limits, and website protection in one click.
           </p>
-          {oneClickMsg && <p className="mt-2 text-xs text-emerald-300">{oneClickMsg}</p>}
+          {oneClickMsg && <p className="mt-2 text-xs font-medium text-[#5C3D0E]">{oneClickMsg}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <button
+            type="button"
             onClick={enableOneClickSecurity}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+            className="rounded-xl bg-[#E39A7B] px-4 py-2 text-xs font-bold text-[#2D1E18] hover:bg-[#d78665] transition cursor-pointer"
           >
             One-Click Secure Now
           </button>
@@ -210,30 +210,32 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
       </div>
 
       {selectedCard && (
-        <div className="rounded-xl border border-indigo-500/40 bg-slate-900/90 p-5 shadow-lg space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div className="rounded-2xl border border-[#FFD3AC] bg-[#FFFDF9] p-5 shadow-md space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EED5BE] pb-3">
             <div>
-              <h3 className="text-sm font-semibold text-white">
+              <h3 className="text-sm font-bold text-[#2D1E18]">
                 {selectedCard === 'attacks' && 'Attacks Detected & Pending Approvals — Full Details'}
                 {selectedCard === 'blocked' && 'Blocked & Rate-Limited Requests — Full Details'}
                 {selectedCard === 'allowed' && 'Allowed Legitimate Requests — Full Details'}
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#6E5045]">
                 Live breakdown from your SentinelWAF database.
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs">
               {onNavigate && (
                 <button
-                  onClick={() => onNavigate('attacks')}
-                  className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-1.5 font-medium text-indigo-300 hover:bg-indigo-500/20"
+                  type="button"
+                  onClick={() => onNavigate('attacks-legacy')}
+                  className="rounded-xl border border-[#E39A7B] bg-[#FFD3AC]/40 px-3 py-1.5 font-semibold text-[#2D1E18] hover:bg-[#FFD3AC]"
                 >
                   Open Full Attack Monitoring →
                 </button>
               )}
               <button
+                type="button"
                 onClick={() => setSelectedCard(null)}
-                className="rounded-lg border border-slate-700 px-3 py-1.5 text-slate-300 hover:bg-slate-800"
+                className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-1.5 font-medium text-[#2D1E18]"
               >
                 Close
               </button>
@@ -241,25 +243,26 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
           </div>
 
           {detailLoading ? (
-            <p className="text-xs text-slate-400">Loading details...</p>
+            <p className="text-xs text-[#6E5045]">Loading details...</p>
           ) : (
             <div className="space-y-4">
               {selectedCard === 'attacks' && detailData.recommendations.length > 0 && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs">
+                <div className="rounded-xl border border-[#DBB06B] bg-[#FFF6E5] p-3.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-amber-200">
+                    <span className="font-bold text-[#5C3D0E]">
                       {detailData.recommendations.length} Pending Admin Approval(s)
                     </span>
                     {onNavigate && (
                       <button
+                        type="button"
                         onClick={() => onNavigate('settings')}
-                        className="rounded bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-500"
+                        className="rounded-xl bg-[#DBB06B] px-3 py-1 font-bold text-[#2D1E18]"
                       >
-                        Review in Firewall Settings →
+                        Review in Settings →
                       </button>
                     )}
                   </div>
-                  <ul className="mt-2 space-y-1 text-amber-100/90">
+                  <ul className="mt-2 space-y-1 text-[#6D4C12]">
                     {detailData.recommendations.map((r) => (
                       <li key={r.id}>• {r.title} — {r.reason}</li>
                     ))}
@@ -269,51 +272,52 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
 
               <div className="overflow-x-auto max-h-80 overflow-y-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-800 text-slate-400 uppercase sticky top-0 bg-slate-900">
+                  <thead className="border-b border-[#EED5BE] text-[#6E5045] uppercase sticky top-0 bg-[#FAF0E6]">
                     <tr>
-                      <th className="py-2 pr-3">Time</th>
+                      <th className="py-2 pr-3 pl-2">Time</th>
                       <th className="py-2 pr-3">Attack Type / Rule</th>
                       <th className="py-2 pr-3">Source IP</th>
                       <th className="py-2 pr-3">Website</th>
                       <th className="py-2 pr-3">Endpoint</th>
                       <th className="py-2 pr-3">Risk</th>
                       <th className="py-2 pr-3">Action</th>
-                      <th className="py-2 text-right">AI Explain</th>
+                      <th className="py-2 text-right pr-2">AI Explain</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800">
+                  <tbody className="divide-y divide-[#F3DFCE]">
                     {detailData.events.map((ev) => (
-                      <tr key={ev.id}>
-                        <td className="py-2 pr-3 whitespace-nowrap text-slate-400">{formatIST(ev.created_at)}</td>
-                        <td className="py-2 pr-3 font-medium text-white">
+                      <tr key={ev.id} className="hover:bg-[#FFF5EC]">
+                        <td className="py-2 pr-3 pl-2 whitespace-nowrap text-[#8B6A5C]">{formatIST(ev.created_at)}</td>
+                        <td className="py-2 pr-3 font-bold text-[#2D1E18]">
                           {ev.attack_type}
                           {ev.matched_rule ? ` (${ev.matched_rule})` : ''}
                         </td>
-                        <td className="py-2 pr-3 font-mono text-slate-300">{ev.source_ip}</td>
-                        <td className="py-2 pr-3 text-slate-300">{ev.website_domain}</td>
-                        <td className="py-2 pr-3 font-mono text-slate-400 max-w-[220px] truncate">
+                        <td className="py-2 pr-3 font-mono text-[#5C4339]">{ev.source_ip}</td>
+                        <td className="py-2 pr-3 text-[#5C4339]">{ev.website_domain}</td>
+                        <td className="py-2 pr-3 font-mono text-[#7C5C4E] max-w-[220px] truncate">
                           {ev.method} {ev.endpoint}
                         </td>
-                        <td className="py-2 pr-3 uppercase text-slate-200">
+                        <td className="py-2 pr-3 uppercase font-medium text-[#2D1E18]">
                           {ev.risk_level} ({ev.risk_score})
                         </td>
                         <td className="py-2 pr-3">
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase ${
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase ${
                               ev.action_taken === 'blocked' || ev.action_taken === 'rate_limited'
-                                ? 'bg-rose-500/15 text-rose-300'
+                                ? 'bg-[#FFB5AB]/40 text-[#7A1E17]'
                                 : ev.action_taken === 'monitored'
-                                ? 'bg-amber-500/15 text-amber-300'
-                                : 'bg-emerald-500/15 text-emerald-300'
+                                ? 'bg-[#FFD3AC]/60 text-[#6E4523]'
+                                : 'bg-[#FFF6E5] text-[#5C3D0E]'
                             }`}
                           >
                             {ev.action_taken}
                           </span>
                         </td>
-                        <td className="py-2 text-right">
+                        <td className="py-2 pr-2 text-right">
                           <button
+                            type="button"
                             onClick={() => explainAlert(ev.id)}
-                            className="rounded border border-indigo-500/30 px-2 py-0.5 text-[11px] text-indigo-300 hover:bg-indigo-500/15"
+                            className="rounded-lg border border-[#E39A7B] px-2.5 py-0.5 text-[11px] font-semibold text-[#7A3519] hover:bg-[#FFD3AC]/40"
                           >
                             Explain
                           </button>
@@ -322,7 +326,7 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
                     ))}
                     {!detailData.events.length && (
                       <tr>
-                        <td colSpan={8} className="py-4 text-center text-slate-500">
+                        <td colSpan={8} className="py-4 text-center text-[#967568]">
                           No matching records yet.
                         </td>
                       </tr>
@@ -336,17 +340,17 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 lg:col-span-2">
+        <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-5 lg:col-span-2 shadow-sm">
           <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-white">Security Activity (Last 7 Days)</h3>
-            <span className="text-xs text-slate-400">Deployment: {summary?.deployment_mode || 'self-hosted'}</span>
+            <h3 className="text-sm font-bold text-[#2D1E18]">Security Activity (Last 7 Days)</h3>
+            <span className="text-xs text-[#7C5C4E]">Deployment: {summary?.deployment_mode || 'self-hosted'}</span>
           </div>
           <TrafficChart data={summary?.activity_series || []} height={200} />
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
-          <h3 className="text-sm font-semibold text-white">AI Security Assistant (Offline)</h3>
-          <p className="text-xs text-slate-400">
+        <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-5 space-y-3 shadow-sm">
+          <h3 className="text-sm font-bold text-[#2D1E18]">AI Security Assistant (Offline)</h3>
+          <p className="text-xs text-[#6E5045]">
             Ask any security question in plain English — no external internet needed.
           </p>
           <form onSubmit={askAi} className="flex gap-2 text-xs">
@@ -354,23 +358,23 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
               value={aiQuestion}
               onChange={(e) => setAiQuestion(e.target.value)}
               placeholder="e.g. Am I safe from SQL injection?"
-              className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              className="flex-1 rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18] outline-none focus:border-[#E39A7B]"
             />
-            <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-2 font-semibold text-white">
+            <button type="submit" className="rounded-xl bg-[#E39A7B] px-3.5 py-2 font-bold text-[#2D1E18] hover:bg-[#d78665] cursor-pointer">
               Ask
             </button>
           </form>
           {aiAnswer && (
-            <div className="whitespace-pre-line rounded-lg border border-indigo-500/30 bg-indigo-950/30 p-3 text-sm leading-6 text-slate-200">
+            <div className="whitespace-pre-line rounded-xl border border-[#FFD3AC] bg-[#FFF7EE] p-3 text-sm leading-6 text-[#2D1E18]">
               {aiAnswer}
             </div>
           )}
-          <div className="pt-2 border-t border-slate-800 space-y-1.5 text-xs">
-            <p className="font-medium text-slate-300">Top Attack Types</p>
+          <div className="pt-2 border-t border-[#F3DFCE] space-y-1.5 text-xs">
+            <p className="font-semibold text-[#5C4339]">Top Attack Types</p>
             {(summary?.attack_breakdown || []).slice(0, 4).map((item) => (
-              <div key={item.type} className="flex justify-between text-slate-400">
+              <div key={item.type} className="flex justify-between text-[#7C5C4E]">
                 <span>{item.type}</span>
-                <span className="text-indigo-300 font-semibold">{item.count}</span>
+                <span className="text-[#9E4F30] font-bold">{item.count}</span>
               </div>
             ))}
           </div>
@@ -378,47 +382,48 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
-          <h3 className="text-sm font-semibold text-white">Recent Security Alerts</h3>
+        <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-5 space-y-3 shadow-sm">
+          <h3 className="text-sm font-bold text-[#2D1E18]">Recent Security Alerts</h3>
           {explainedAlert && (
-            <div className="rounded-lg border border-indigo-500/40 bg-indigo-950/30 p-3 text-xs space-y-1">
+            <div className="rounded-xl border border-[#FFD3AC] bg-[#FFF7EE] p-3.5 text-xs space-y-1">
               <div className="flex justify-between">
-                <strong className="text-white">{explainedAlert.headline}</strong>
-                <button onClick={() => setExplainedAlert(null)} className="text-slate-400 hover:text-white">
+                <strong className="text-[#2D1E18]">{explainedAlert.headline}</strong>
+                <button type="button" onClick={() => setExplainedAlert(null)} className="text-[#7C5C4E] hover:text-[#2D1E18]">
                   ✕
                 </button>
               </div>
-              <p className="text-slate-200">{explainedAlert.simple_summary}</p>
-              <p className="text-emerald-300">{explainedAlert.what_firewall_did}</p>
-              <p className="text-indigo-200">Tip: {explainedAlert.next_step}</p>
+              <p className="text-[#5C4339]">{explainedAlert.simple_summary}</p>
+              <p className="font-medium text-[#5C3D0E]">{explainedAlert.what_firewall_did}</p>
+              <p className="text-[#7A3519]">Tip: {explainedAlert.next_step}</p>
             </div>
           )}
           <div className="space-y-2.5">
             {(summary?.recent_alerts || []).map((alert) => (
               <div
                 key={alert.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EED5BE] bg-[#FAF0E6]/65 px-3.5 py-2.5 text-xs"
               >
                 <div>
-                  <p className="font-semibold text-slate-200">
-                    {alert.attack_type} · <span className="text-slate-400">{alert.source_ip}</span>
+                  <p className="font-bold text-[#2D1E18]">
+                    {alert.attack_type} · <span className="text-[#7C5C4E] font-mono">{alert.source_ip}</span>
                   </p>
-                  <p className="mt-0.5 text-slate-400">
+                  <p className="mt-0.5 text-[#6E5045]">
                     {alert.website_domain} → {alert.method} {alert.endpoint}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => explainAlert(alert.id)}
-                    className="rounded border border-indigo-500/30 px-2 py-0.5 text-[11px] text-indigo-300 hover:bg-indigo-500/15"
+                    className="rounded-lg border border-[#E39A7B] px-2.5 py-0.5 text-[11px] font-semibold text-[#7A3519] hover:bg-[#FFD3AC]/40"
                   >
                     Explain
                   </button>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase ${
                       alert.action_taken === 'blocked' || alert.action_taken === 'rate_limited'
-                        ? 'bg-rose-500/15 text-rose-300'
-                        : 'bg-amber-500/15 text-amber-300'
+                        ? 'bg-[#FFB5AB]/45 text-[#7A1E17]'
+                        : 'bg-[#FFD3AC]/60 text-[#6E4523]'
                     }`}
                   >
                     {alert.action_taken}
@@ -427,21 +432,21 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
               </div>
             ))}
             {!summary?.recent_alerts?.length && (
-              <p className="text-sm text-slate-500">No recent alerts.</p>
+              <p className="text-sm text-[#967568]">No recent alerts.</p>
             )}
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+        <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-5 shadow-sm">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-white">Live WAF & ML Inspection Simulator</h3>
+            <h3 className="text-sm font-bold text-[#2D1E18]">Live WAF &amp; ML Inspection Simulator</h3>
             <div className="flex flex-wrap gap-1.5">
               {Object.entries(PRESETS).map(([key, preset]) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setSim(preset)}
-                  className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-300 hover:border-indigo-500"
+                  className="rounded-lg border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1 text-[11px] font-medium text-[#5C4339] hover:border-[#E39A7B] cursor-pointer"
                 >
                   {preset.label}
                 </button>
@@ -455,20 +460,20 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
                 value={sim.website_domain}
                 onChange={(e) => setSim({ ...sim, website_domain: e.target.value })}
                 placeholder="Website domain"
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
               />
               <input
                 value={sim.source_ip}
                 onChange={(e) => setSim({ ...sim, source_ip: e.target.value })}
                 placeholder="Source IP"
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
               />
             </div>
             <div className="grid grid-cols-3 gap-2">
               <select
                 value={sim.method}
                 onChange={(e) => setSim({ ...sim, method: e.target.value })}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
               >
                 <option>GET</option>
                 <option>POST</option>
@@ -480,25 +485,25 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
                 value={sim.endpoint}
                 onChange={(e) => setSim({ ...sim, endpoint: e.target.value })}
                 placeholder="/endpoint"
-                className="col-span-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                className="col-span-2 rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
               />
             </div>
             <input
               value={sim.query}
               onChange={(e) => setSim({ ...sim, query: e.target.value })}
               placeholder="Query string"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+              className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
             />
             <input
               value={sim.body}
               onChange={(e) => setSim({ ...sim, body: e.target.value })}
               placeholder="Request body"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+              className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-2 text-[#2D1E18]"
             />
             <button
               type="submit"
               disabled={running}
-              className="w-full rounded-lg bg-indigo-600 py-2 font-semibold text-white hover:bg-indigo-500"
+              className="w-full rounded-xl bg-[#E39A7B] py-2 font-bold text-[#2D1E18] hover:bg-[#d78665] cursor-pointer"
             >
               {running ? 'Inspecting...' : 'Send Through SentinelWAF'}
             </button>
@@ -506,30 +511,30 @@ export function DashboardPage({ firewallMode, onModeChange, onOfflineChange, onN
 
           {simResult && (
             <div
-              className={`mt-3 rounded-lg border p-3 text-xs ${
+              className={`mt-3 rounded-xl border p-3.5 text-xs ${
                 simResult.action_taken === 'blocked' || simResult.action_taken === 'rate_limited'
-                  ? 'border-rose-500/50 bg-rose-950/40'
+                  ? 'border-[#E06D60] bg-[#FFB5AB]/30'
                   : simResult.action_taken === 'monitored'
-                  ? 'border-amber-500/50 bg-amber-950/30'
-                  : 'border-emerald-500/50 bg-emerald-950/30'
+                  ? 'border-[#DBB06B] bg-[#FFD3AC]/40'
+                  : 'border-[#DBB06B] bg-[#FFF6E5]'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-bold text-white">
+                <span className="font-bold">
                   {simResult.action_taken === 'blocked' || simResult.action_taken === 'rate_limited' ? (
-                    <span className="text-rose-300 uppercase">ATTACK {simResult.action_taken}</span>
+                    <span className="text-[#7A1E17] uppercase">ATTACK {simResult.action_taken}</span>
                   ) : simResult.action_taken === 'monitored' ? (
-                    <span className="text-amber-300 uppercase">THREAT MONITORED</span>
+                    <span className="text-[#6E4523] uppercase">THREAT MONITORED</span>
                   ) : (
-                    <span className="text-emerald-300 uppercase">ALLOWED (SAFE)</span>
+                    <span className="text-[#5C3D0E] uppercase">ALLOWED (SAFE)</span>
                   )}
                 </span>
-                <span className="text-slate-300">
+                <span className="text-[#5C4339]">
                   Risk: {simResult.threat_intel?.risk_score} ({simResult.threat_intel?.risk_level}) · ML:{' '}
                   {simResult.threat_intel?.ml_anomaly_score}
                 </span>
               </div>
-              <p className="mt-1 text-slate-300">
+              <p className="mt-1 text-[#2D1E18]">
                 Attack Type: <strong>{simResult.attack_type}</strong>
                 {simResult.recommendation_created_id ? ' · Automated response recorded!' : ''}
               </p>

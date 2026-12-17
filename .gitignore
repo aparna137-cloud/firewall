@@ -1,5 +1,8 @@
 # Environment & secrets
 .env
+*firebase-adminsdk*.json
+*service-account*.json
+*service_account*.json
 
 # Large installers & Office temp files
 *.exe

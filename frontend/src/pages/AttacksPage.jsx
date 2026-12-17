@@ -15,18 +15,18 @@ import { ThreatSeverityLegend } from '../components/attack-monitoring/SeverityBa
 
 function SummaryCard({ title, value, hint, badgeLabel, accent, icon }) {
   const accentMap = {
-    indigo: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300',
-    rose: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
-    orange: 'border-orange-500/40 bg-orange-500/15 text-orange-300',
-    amber: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-    emerald: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
-    cyan: 'border-cyan-500/30 bg-cyan-500/15 text-cyan-300',
+    indigo: 'border-[#E39A7B] bg-[#FFD3AC]/40 text-[#7A3519]',
+    rose: 'border-[#E06D60] bg-[#FFB5AB]/45 text-[#7A1E17]',
+    orange: 'border-[#E39A7B] bg-[#E39A7B]/30 text-[#6D2812]',
+    amber: 'border-[#DBB06B] bg-[#DBB06B]/30 text-[#5C3D0E]',
+    emerald: 'border-[#DBB06B] bg-[#FAF0E6] text-[#5C3D0E]',
+    cyan: 'border-[#E6CBB3] bg-[#FFD3AC]/55 text-[#7A3519]',
   };
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 shadow-sm flex flex-col justify-between">
+    <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-4 shadow-sm flex flex-col justify-between transition hover:border-[#E39A7B]">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#6E5045]">
           <span className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border ${accentMap[accent] || accentMap.indigo}`}>
             {icon}
           </span>
@@ -36,8 +36,8 @@ function SummaryCard({ title, value, hint, badgeLabel, accent, icon }) {
           {badgeLabel}
         </span>
       </div>
-      <p className="mt-3 text-2xl font-bold text-white">{value}</p>
-      <p className="mt-1 text-xs text-slate-400 leading-snug">{hint}</p>
+      <p className="mt-3 text-2xl font-bold text-[#2D1E18]">{value}</p>
+      <p className="mt-1 text-xs text-[#8B6A5C] leading-snug">{hint}</p>
     </div>
   );
 }
@@ -158,35 +158,35 @@ export function AttacksPage() {
   return (
     <div className="space-y-6">
       {/* Top Controls & Data Source Separation */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-4 shadow-sm">
         <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-bold text-white">Attack Monitoring & Threat Analysis</h2>
-            <span className="rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-indigo-300">
+            <h2 className="text-base font-bold text-[#2D1E18]">Attack Monitoring & Threat Analysis</h2>
+            <span className="rounded-full border border-[#E39A7B] bg-[#FFD3AC]/50 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-[#7A3519]">
               Mode: {data?.firewall_mode || 'blocking'}
             </span>
             <span
               className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                 data?.telemetry_available === false
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
-                  : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                  ? 'border-[#E39A7B] bg-[#FFD3AC]/45 text-[#7A3519]'
+                  : 'border-[#DBB06B] bg-[#DBB06B]/25 text-[#5C3D0E]'
               }`}
             >
               {data?.telemetry_available === false ? 'WAF & Proxy Telemetry (Host Sockets Restricted)' : 'Live System & WAF Telemetry'}
             </span>
           </div>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-[#6E5045]">
             Unified view connecting network protocols, live host/web traffic, attack detections, severity levels, and firewall responses.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <div className="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5">
+          <div className="inline-flex rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] p-0.5">
             <button
               type="button"
               onClick={() => setViewMode('rows')}
-              className={`rounded-md px-2.5 py-1.5 font-semibold transition ${
-                viewMode === 'rows' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+              className={`rounded-lg px-2.5 py-1.5 font-semibold transition ${
+                viewMode === 'rows' ? 'bg-[#E39A7B] text-[#2D1E18]' : 'text-[#6E5045] hover:text-[#2D1E18]'
               }`}
             >
               Rows & Columns
@@ -194,8 +194,8 @@ export function AttacksPage() {
             <button
               type="button"
               onClick={() => setViewMode('grid')}
-              className={`rounded-md px-2.5 py-1.5 font-semibold transition ${
-                viewMode === 'grid' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+              className={`rounded-lg px-2.5 py-1.5 font-semibold transition ${
+                viewMode === 'grid' ? 'bg-[#E39A7B] text-[#2D1E18]' : 'text-[#6E5045] hover:text-[#2D1E18]'
               }`}
             >
               Grid Cards
@@ -205,14 +205,14 @@ export function AttacksPage() {
             type="button"
             onClick={scanWholeSystem}
             disabled={scanningSystem}
-            className="rounded-lg bg-indigo-600 px-3.5 py-2 font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+            className="rounded-xl bg-[#E39A7B] px-3.5 py-2 font-semibold text-[#2D1E18] hover:bg-[#d78665] disabled:opacity-60"
           >
             {scanningSystem ? 'Scanning System...' : 'Scan Whole System'}
           </button>
           <button
             type="button"
             onClick={() => load(appliedFilters, page)}
-            className="rounded-lg border border-slate-700 px-3 py-2 text-slate-200 hover:bg-slate-800"
+            className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-2 font-medium text-[#2D1E18] hover:bg-[#FFD3AC]/60"
           >
             Refresh
           </button>
@@ -234,7 +234,7 @@ export function AttacksPage() {
           <a
             key={href}
             href={href}
-            className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-slate-300 hover:border-indigo-500/50 hover:text-white"
+            className="rounded-xl border border-[#EED5BE] bg-[#FFFDF9] px-3 py-1.5 text-[#5C4339] hover:border-[#E39A7B] hover:bg-[#FFD3AC]/35 hover:text-[#2D1E18]"
           >
             {label}
           </a>
@@ -242,17 +242,17 @@ export function AttacksPage() {
       </nav>
 
       {error && (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-4 py-2.5 text-xs text-rose-200">
+        <div className="rounded-xl border border-[#E06D60] bg-[#FFB5AB]/30 px-4 py-2.5 text-xs text-[#7A1E17]">
           {error}
         </div>
       )}
 
       {scanResult && (
         <div
-          className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2.5 text-xs ${
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs ${
             scanResult.telemetry_available === false
-              ? 'border-amber-500/40 bg-amber-950/30 text-amber-200'
-              : 'border-emerald-500/40 bg-emerald-950/25 text-emerald-200'
+              ? 'border-[#E39A7B] bg-[#FFD3AC]/40 text-[#7A3519]'
+              : 'border-[#DBB06B] bg-[#DBB06B]/25 text-[#5C3D0E]'
           }`}
         >
           <span>
@@ -263,7 +263,7 @@ export function AttacksPage() {
           <button
             type="button"
             onClick={() => setScanResult(null)}
-            className="rounded border border-current/30 px-2 py-0.5 text-[11px] hover:bg-white/10"
+            className="rounded-lg border border-current/30 px-2 py-0.5 text-[11px] hover:bg-black/5"
           >
             Dismiss
           </button>
@@ -271,33 +271,33 @@ export function AttacksPage() {
       )}
 
       {loading && !data ? (
-        <p className="py-10 text-center text-sm text-slate-400">Loading Attack Monitoring dashboard...</p>
+        <p className="py-10 text-center text-sm text-[#8B6A5C]">Loading Attack Monitoring dashboard...</p>
       ) : (
         <>
           {/* 10. Non-Technical User Explanation Panel */}
           <section
             id="section-plain-english"
-            className={`rounded-xl border p-5 space-y-3 ${
+            className={`rounded-2xl border p-5 shadow-sm space-y-3 ${
               panel.status_level === 'attention'
-                ? 'border-rose-500/40 bg-rose-950/20'
+                ? 'border-[#E06D60] bg-[#FFB5AB]/25'
                 : panel.status_level === 'watch'
-                ? 'border-amber-500/40 bg-amber-950/15'
-                : 'border-emerald-500/40 bg-emerald-950/15'
+                ? 'border-[#E39A7B] bg-[#FFD3AC]/35'
+                : 'border-[#DBB06B] bg-[#DBB06B]/15'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#9E4F30]">
                   What Is My Firewall Telling Me?
                 </p>
-                <h3 className="mt-0.5 text-base font-bold text-white">{panel.headline}</h3>
-                <p className="mt-0.5 text-xs text-slate-300">{panel.summary}</p>
+                <h3 className="mt-0.5 text-base font-bold text-[#2D1E18]">{panel.headline}</h3>
+                <p className="mt-0.5 text-xs text-[#5C4339]">{panel.summary}</p>
               </div>
               <span
                 className={`rounded-full border px-3 py-1 text-xs font-semibold ${
                   panel.admin_attention_needed
-                    ? 'border-amber-500/40 bg-amber-500/20 text-amber-200'
-                    : 'border-emerald-500/40 bg-emerald-500/20 text-emerald-200'
+                    ? 'border-[#E39A7B] bg-[#FFD3AC]/60 text-[#7A3519]'
+                    : 'border-[#DBB06B] bg-[#FFFDF9] text-[#5C3D0E]'
                 }`}
               >
                 {panel.admin_attention_needed ? 'Administrator Review Suggested' : 'No Urgent Action Needed'}
@@ -306,9 +306,9 @@ export function AttacksPage() {
 
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 text-xs">
               {(panel.statements || []).map((st, idx) => (
-                <div key={idx} className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3">
-                  <p className="font-semibold text-white">{st.text}</p>
-                  <p className="mt-1 text-slate-300">{st.detail}</p>
+                <div key={idx} className="rounded-xl border border-[#EED5BE] bg-[#FFFDF9]/90 p-3">
+                  <p className="font-semibold text-[#2D1E18]">{st.text}</p>
+                  <p className="mt-1 text-[#5C4339]">{st.detail}</p>
                 </div>
               ))}
             </div>
@@ -363,7 +363,7 @@ export function AttacksPage() {
                 hint="Attacks stopped before reaching targets"
                 badgeLabel="Stopped"
                 accent="rose"
-                icon={<span className="text-xs font-bold">🛡</span>}
+                icon={<span className="text-xs font-bold">■</span>}
               />
               <SummaryCard
                 title="Suspicious"
@@ -382,22 +382,22 @@ export function AttacksPage() {
           <form
             id="section-filters"
             onSubmit={handleSetFilters}
-            className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3 text-xs"
+            className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-4 shadow-sm space-y-3 text-xs"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-white">Search & Filter Security Events</h3>
-                <p className="text-[11px] text-slate-400">
-                  Choose any filters in the rows and columns below, then click <strong className="text-indigo-300">Set Filters</strong> to update all sections.
+                <h3 className="text-sm font-semibold text-[#2D1E18]">Search & Filter Security Events</h3>
+                <p className="text-[11px] text-[#8B6A5C]">
+                  Choose any filters in the rows and columns below, then click <strong className="text-[#9E4F30]">Set Filters</strong> to update all sections.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="submit"
-                  className={`rounded-lg px-3.5 py-1.5 font-semibold text-white transition ${
+                  className={`rounded-xl px-3.5 py-1.5 font-semibold transition ${
                     hasPendingChanges
-                      ? 'bg-emerald-600 hover:bg-emerald-500 ring-2 ring-emerald-400/50'
-                      : 'bg-indigo-600 hover:bg-indigo-500'
+                      ? 'bg-[#DBB06B] text-[#2D1E18] hover:bg-[#cfa057] ring-2 ring-[#FFD3AC]'
+                      : 'bg-[#E39A7B] text-[#2D1E18] hover:bg-[#d78665]'
                   }`}
                 >
                   {hasPendingChanges ? 'Set Filters (Apply Changes)' : 'Set Filters'}
@@ -405,7 +405,7 @@ export function AttacksPage() {
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="rounded-lg border border-slate-700 px-3 py-1.5 text-slate-300 hover:bg-slate-800"
+                  className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-1.5 text-[#5C4339] hover:bg-[#FFD3AC]/60"
                 >
                   Reset Filters
                 </button>
@@ -414,20 +414,20 @@ export function AttacksPage() {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-400">Search IP, Host, or Attack</span>
+                <span className="block text-[11px] font-medium text-[#6E5045]">Search IP, Host, or Attack</span>
                 <input
                   value={draftFilters.search}
                   onChange={(e) => setDraftFilters((f) => ({ ...f, search: e.target.value }))}
                   placeholder="e.g. 127.0.0.1, SQL, chrome..."
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                  className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-2 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none"
                 />
               </label>
               <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-400">Protocol</span>
+                <span className="block text-[11px] font-medium text-[#6E5045]">Protocol</span>
                 <select
                   value={draftFilters.protocol}
                   onChange={(e) => setDraftFilters((f) => ({ ...f, protocol: e.target.value }))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                  className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-2 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none"
                 >
                   <option value="all">All Protocols</option>
                   {['IP', 'ICMP', 'TCP', 'UDP', 'HTTP', 'HTTPS', 'DNS', 'SMTP', 'FTP', 'SSH'].map((p) => (
@@ -438,11 +438,11 @@ export function AttacksPage() {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-400">Severity</span>
+                <span className="block text-[11px] font-medium text-[#6E5045]">Severity</span>
                 <select
                   value={draftFilters.severity}
                   onChange={(e) => setDraftFilters((f) => ({ ...f, severity: e.target.value }))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                  className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-2 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none"
                 >
                   <option value="all">All Severities</option>
                   <option value="CRITICAL">CRITICAL</option>
@@ -453,11 +453,11 @@ export function AttacksPage() {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-400">Firewall Action</span>
+                <span className="block text-[11px] font-medium text-[#6E5045]">Firewall Action</span>
                 <select
                   value={draftFilters.action}
                   onChange={(e) => setDraftFilters((f) => ({ ...f, action: e.target.value }))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                  className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-2 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none"
                 >
                   <option value="all">All Firewall Actions</option>
                   <option value="blocked_all">All Stopped (Blocked / Dropped / Refused)</option>
@@ -471,11 +471,11 @@ export function AttacksPage() {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-400">Attack Name</span>
+                <span className="block text-[11px] font-medium text-[#6E5045]">Attack Name</span>
                 <select
                   value={draftFilters.attackType}
                   onChange={(e) => setDraftFilters((f) => ({ ...f, attackType: e.target.value }))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                  className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-2 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none"
                 >
                   <option value="all">All Attack Names</option>
                   {(data?.available_attack_types || []).map((t) => (
@@ -490,11 +490,11 @@ export function AttacksPage() {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-400">Date / Time Window</span>
+                <span className="block text-[11px] font-medium text-[#6E5045]">Date / Time Window</span>
                 <select
                   value={draftFilters.timeRange}
                   onChange={(e) => setDraftFilters((f) => ({ ...f, timeRange: e.target.value }))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                  className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-2 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none"
                 >
                   <option value="all">All Dates / Times</option>
                   <option value="1h">Last 1 Hour</option>
@@ -503,11 +503,11 @@ export function AttacksPage() {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-400">Traffic Source</span>
+                <span className="block text-[11px] font-medium text-[#6E5045]">Traffic Source</span>
                 <select
                   value={draftFilters.trafficSource}
                   onChange={(e) => setDraftFilters((f) => ({ ...f, trafficSource: e.target.value }))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                  className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-2 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none"
                 >
                   <option value="all">All Sources (WAF + Proxy + Sockets)</option>
                   <option value="events">WAF & Proxy Events Only</option>
@@ -515,11 +515,11 @@ export function AttacksPage() {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-400">Rows to Display</span>
+                <span className="block text-[11px] font-medium text-[#6E5045]">Rows to Display</span>
                 <select
                   value={draftFilters.pageSize}
                   onChange={(e) => setDraftFilters((f) => ({ ...f, pageSize: e.target.value }))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200"
+                  className="w-full rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-2 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none"
                 >
                   <option value="15">15 per page</option>
                   <option value="50">50 per page</option>
@@ -531,12 +531,12 @@ export function AttacksPage() {
             </div>
 
             {activeTags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-2.5 text-[11px]">
-                <span className="text-slate-400">Active Filters:</span>
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#EED5BE] pt-2.5 text-[11px]">
+                <span className="text-[#8B6A5C]">Active Filters:</span>
                 {activeTags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-0.5 text-indigo-200"
+                    className="rounded-full border border-[#E39A7B] bg-[#FFD3AC]/45 px-2.5 py-0.5 text-[#7A3519] font-medium"
                   >
                     {tag}
                   </span>
@@ -581,12 +581,12 @@ export function AttacksPage() {
           </section>
 
           {/* Monitored Sites & Whole-System Targets */}
-          <section id="section-sites" className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+          <section id="section-sites" className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-5 shadow-sm space-y-3">
             <div>
-              <h3 className="text-base font-semibold text-white">
+              <h3 className="text-base font-semibold text-[#2D1E18]">
                 Monitored Sites & System Targets ({(data?.sites || []).length})
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#6E5045]">
                 Every website, proxy host, and system process (`system:*`) recorded across the current view. Click any target to filter.
               </p>
             </div>
@@ -601,37 +601,37 @@ export function AttacksPage() {
                         applyFilterPatch({ search: site.website_domain });
                         document.getElementById('section-filters')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                       }}
-                      className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-left transition hover:border-indigo-500/50 space-y-2"
+                      className="rounded-xl border border-[#EED5BE] bg-[#FAF0E6]/65 p-4 text-left transition hover:border-[#E39A7B] hover:bg-[#FFD3AC]/20 space-y-2"
                     >
-                      <p className="font-mono font-semibold text-indigo-300 truncate" title={site.website_domain}>
+                      <p className="font-mono font-semibold text-[#7A3519] truncate" title={site.website_domain}>
                         {site.website_domain}
                       </p>
-                      <div className="grid grid-cols-4 gap-2 rounded-lg bg-slate-900/80 p-2 text-[11px]">
+                      <div className="grid grid-cols-4 gap-2 rounded-lg border border-[#EED5BE] bg-[#FFFDF9] p-2 text-[11px]">
                         <div>
-                          <span className="text-slate-400 block">Req</span>
-                          <span className="font-semibold text-slate-200">{site.total_requests}</span>
+                          <span className="text-[#8B6A5C] block">Req</span>
+                          <span className="font-semibold text-[#2D1E18]">{site.total_requests}</span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">Allowed</span>
-                          <span className="font-semibold text-emerald-300">{site.allowed_count}</span>
+                          <span className="text-[#8B6A5C] block">Allowed</span>
+                          <span className="font-semibold text-[#5C3D0E]">{site.allowed_count}</span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">Blocked</span>
-                          <span className="font-semibold text-rose-300">{site.blocked_count}</span>
+                          <span className="text-[#8B6A5C] block">Blocked</span>
+                          <span className="font-semibold text-[#7A1E17]">{site.blocked_count}</span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">Watch</span>
-                          <span className="font-semibold text-amber-300">{site.suspicious_count}</span>
+                          <span className="text-[#8B6A5C] block">Watch</span>
+                          <span className="font-semibold text-[#7A3519]">{site.suspicious_count}</span>
                         </div>
                       </div>
-                      <p className="text-[10px] text-slate-400">Last seen: {formatIST(site.last_seen)}</p>
+                      <p className="text-[10px] text-[#8B6A5C]">Last seen: {formatIST(site.last_seen)}</p>
                     </button>
                   ))}
                 </div>
               ) : (
                 <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-950/90 uppercase text-slate-400 sticky top-0">
+                    <thead className="border-b border-[#EED5BE] bg-[#FAF0E6] uppercase text-[#6E5045] sticky top-0">
                       <tr>
                         <th className="px-3 py-2">Target / Website</th>
                         <th className="px-3 py-2">Requests</th>
@@ -641,7 +641,7 @@ export function AttacksPage() {
                         <th className="px-3 py-2 text-right">Last Seen (IST)</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800">
+                    <tbody className="divide-y divide-[#F1DEC9]">
                       {(data?.sites || []).map((site) => (
                         <tr
                           key={site.website_domain}
@@ -649,16 +649,16 @@ export function AttacksPage() {
                             applyFilterPatch({ search: site.website_domain });
                             document.getElementById('section-filters')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                           }}
-                          className="cursor-pointer hover:bg-slate-800/40"
+                          className="cursor-pointer hover:bg-[#FFD3AC]/20"
                         >
-                          <td className="px-3 py-2 font-mono font-semibold text-indigo-300">
+                          <td className="px-3 py-2 font-mono font-semibold text-[#7A3519]">
                             {site.website_domain}
                           </td>
-                          <td className="px-3 py-2 text-slate-200">{site.total_requests}</td>
-                          <td className="px-3 py-2 font-semibold text-emerald-300">{site.allowed_count}</td>
-                          <td className="px-3 py-2 font-semibold text-rose-300">{site.blocked_count}</td>
-                          <td className="px-3 py-2 text-amber-300">{site.suspicious_count}</td>
-                          <td className="px-3 py-2 text-right whitespace-nowrap text-slate-400">
+                          <td className="px-3 py-2 text-[#2D1E18]">{site.total_requests}</td>
+                          <td className="px-3 py-2 font-semibold text-[#5C3D0E]">{site.allowed_count}</td>
+                          <td className="px-3 py-2 font-semibold text-[#7A1E17]">{site.blocked_count}</td>
+                          <td className="px-3 py-2 text-[#7A3519]">{site.suspicious_count}</td>
+                          <td className="px-3 py-2 text-right whitespace-nowrap text-[#8B6A5C]">
                             {formatIST(site.last_seen)}
                           </td>
                         </tr>
@@ -668,7 +668,7 @@ export function AttacksPage() {
                 </div>
               )
             ) : (
-              <p className="text-xs text-slate-500">No sites or system targets recorded yet.</p>
+              <p className="text-xs text-[#967568]">No sites or system targets recorded yet.</p>
             )}
           </section>
         </>

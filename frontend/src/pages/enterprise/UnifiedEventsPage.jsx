@@ -210,48 +210,48 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
   const renderCell = (ev, colKey) => {
     switch (colKey) {
       case 'timestamp':
-        return <span className="whitespace-nowrap text-slate-400">{formatIST(ev.timestamp)}</span>;
+        return <span className="whitespace-nowrap text-[#8B6A5C]">{formatIST(ev.timestamp)}</span>;
       case 'event_uuid':
-        return <span className="font-mono text-slate-400">{String(ev.event_uuid || ev.id).slice(0, 10)}</span>;
+        return <span className="font-mono text-[#8B6A5C]">{String(ev.event_uuid || ev.id).slice(0, 10)}</span>;
       case 'severity':
         return <SeverityPill severity={ev.severity} />;
       case 'confidence':
-        return <span className="text-slate-300">{Math.round(Number(ev.confidence || 0.5) * 100)}%</span>;
+        return <span className="text-[#5C4339]">{Math.round(Number(ev.confidence || 0.5) * 100)}%</span>;
       case 'firewall_action':
-        return <span className="font-semibold text-rose-300 whitespace-nowrap">{ev.firewall_action}</span>;
+        return <span className="font-semibold text-[#7A1E17] whitespace-nowrap">{ev.firewall_action}</span>;
       case 'attack_name':
-        return <span className="font-semibold text-white">{ev.attack_name}</span>;
+        return <span className="font-semibold text-[#2D1E18]">{ev.attack_name}</span>;
       case 'source_ip':
       case 'destination_ip':
-        return <span className="font-mono text-sky-300">{ev[colKey]}</span>;
+        return <span className="font-mono text-[#7A3519]">{ev[colKey]}</span>;
       default:
-        return <span className="text-slate-300">{ev[colKey] ?? 'N/A'}</span>;
+        return <span className="text-[#5C4339]">{ev[colKey] ?? 'N/A'}</span>;
     }
   };
 
   return (
     <div className="space-y-4">
       {/* Live View Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#0d1526] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-4 shadow-sm">
         <div>
-          <h2 className="text-base font-bold text-white">Unified Security Event Management</h2>
-          <p className="text-xs text-slate-400">
+          <h2 className="text-base font-bold text-[#2D1E18]">Unified Security Event Management</h2>
+          <p className="text-xs text-[#6E5045]">
             Centralized WAF, Proxy, URL Filtering, and Host Socket telemetry with correlated incident grouping and customizable table columns.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <div className="inline-flex rounded border border-slate-700 bg-[#090f1d] p-0.5">
+          <div className="inline-flex rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] p-0.5">
             <button
               type="button"
               onClick={() => setViewTab('events')}
-              className={`rounded px-2.5 py-1 font-semibold ${viewTab === 'events' ? 'bg-sky-600 text-white' : 'text-slate-400'}`}
+              className={`rounded-lg px-2.5 py-1 font-semibold transition ${viewTab === 'events' ? 'bg-[#E39A7B] text-[#2D1E18]' : 'text-[#6E5045] hover:text-[#2D1E18]'}`}
             >
               Event Table ({data?.live_traffic?.total ?? 0})
             </button>
             <button
               type="button"
               onClick={() => setViewTab('correlated')}
-              className={`rounded px-2.5 py-1 font-semibold ${viewTab === 'correlated' ? 'bg-sky-600 text-white' : 'text-slate-400'}`}
+              className={`rounded-lg px-2.5 py-1 font-semibold transition ${viewTab === 'correlated' ? 'bg-[#E39A7B] text-[#2D1E18]' : 'text-[#6E5045] hover:text-[#2D1E18]'}`}
             >
               Correlated Groups ({(data?.correlated_groups || []).length})
             </button>
@@ -259,8 +259,10 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
           <button
             type="button"
             onClick={() => setLivePaused((p) => !p)}
-            className={`rounded border px-3 py-1.5 font-semibold ${
-              livePaused ? 'border-amber-600 bg-amber-950/60 text-amber-200' : 'border-emerald-600 bg-emerald-950/50 text-emerald-200'
+            className={`rounded-xl border px-3 py-1.5 font-semibold transition ${
+              livePaused
+                ? 'border-[#E39A7B] bg-[#FFD3AC]/60 text-[#7A3519]'
+                : 'border-[#DBB06B] bg-[#DBB06B]/25 text-[#5C3D0E]'
             }`}
           >
             {livePaused ? 'Resume Live' : 'Pause Live'}
@@ -268,14 +270,14 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
           <button
             type="button"
             onClick={() => { setNewEventsBanner(0); loadEvents(applied, page); }}
-            className="rounded border border-slate-700 px-3 py-1.5 text-slate-200 hover:bg-slate-800"
+            className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-1.5 font-medium text-[#2D1E18] hover:bg-[#FFD3AC]/60"
           >
             Refresh
           </button>
           <button
             type="button"
             onClick={() => setShowColConfig((v) => !v)}
-            className="rounded border border-slate-700 px-3 py-1.5 text-slate-200 hover:bg-slate-800"
+            className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-1.5 font-medium text-[#2D1E18] hover:bg-[#FFD3AC]/60"
           >
             Customize Columns
           </button>
@@ -283,18 +285,18 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
       </div>
 
       {newEventsBanner > 0 && (
-        <div className="flex items-center justify-between rounded border border-sky-700/60 bg-sky-950/40 px-4 py-2 text-xs text-sky-200">
+        <div className="flex items-center justify-between rounded-xl border border-[#DBB06B] bg-[#FFD3AC]/40 px-4 py-2 text-xs text-[#7A3519]">
           <span>{newEventsBanner} new security event(s) detected in Live View.</span>
-          <button type="button" onClick={() => setNewEventsBanner(0)} className="text-sky-300 hover:underline">Acknowledge</button>
+          <button type="button" onClick={() => setNewEventsBanner(0)} className="font-semibold text-[#9E4F30] hover:underline">Acknowledge</button>
         </div>
       )}
 
       {/* Column Customizer Drawer */}
       {showColConfig && (
-        <div className="rounded-lg border border-slate-700 bg-[#0d1526] p-4 space-y-3 text-xs">
+        <div className="rounded-2xl border border-[#E6CBB3] bg-[#FFFDF9] p-4 shadow-sm space-y-3 text-xs">
           <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-white">Show/Hide, Reorder, & Resize Columns (Saved Per User)</h3>
-            <button type="button" onClick={() => saveColumnPrefs(DEFAULT_PREFS)} className="text-sky-400 hover:underline">
+            <h3 className="font-semibold text-[#2D1E18]">Show/Hide, Reorder, & Resize Columns (Saved Per User)</h3>
+            <button type="button" onClick={() => saveColumnPrefs(DEFAULT_PREFS)} className="font-medium text-[#9E4F30] hover:underline">
               Reset Default Columns
             </button>
           </div>
@@ -303,9 +305,9 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
               const col = ALL_COLUMNS.find((c) => c.key === key);
               if (!col) return null;
               return (
-                <div key={key} className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-[#090f1d] px-2.5 py-1.5">
-                  <label className="flex items-center gap-2 text-slate-200">
-                    <input type="checkbox" checked={prefs.visible.includes(key)} onChange={() => toggleColumn(key)} />
+                <div key={key} className="flex items-center justify-between gap-2 rounded-xl border border-[#EED5BE] bg-[#FAF0E6]/70 px-2.5 py-1.5">
+                  <label className="flex items-center gap-2 text-[#2D1E18]">
+                    <input type="checkbox" checked={prefs.visible.includes(key)} onChange={() => toggleColumn(key)} className="accent-[#E39A7B]" />
                     <span>{col.label}</span>
                   </label>
                   <div className="flex items-center gap-1">
@@ -315,11 +317,11 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
                       max={400}
                       value={prefs.widths[key] || col.defaultWidth}
                       onChange={(e) => saveColumnPrefs({ ...prefs, widths: { ...prefs.widths, [key]: Number(e.target.value) || 120 } })}
-                      className="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[11px] text-slate-300"
+                      className="w-14 rounded-lg border border-[#E6CBB3] bg-[#FFFDF9] px-1.5 py-0.5 text-[11px] text-[#2D1E18]"
                       title="Column width (px)"
                     />
-                    <button type="button" onClick={() => moveColumn(key, -1)} className="rounded border border-slate-700 px-1.5 text-slate-300">←</button>
-                    <button type="button" onClick={() => moveColumn(key, 1)} className="rounded border border-slate-700 px-1.5 text-slate-300">→</button>
+                    <button type="button" onClick={() => moveColumn(key, -1)} className="rounded-lg border border-[#E6CBB3] bg-[#FFFDF9] px-1.5 text-[#5C4339] hover:bg-[#FFD3AC]/50">←</button>
+                    <button type="button" onClick={() => moveColumn(key, 1)} className="rounded-lg border border-[#E6CBB3] bg-[#FFFDF9] px-1.5 text-[#5C4339] hover:bg-[#FFD3AC]/50">→</button>
                   </div>
                 </div>
               );
@@ -329,10 +331,10 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
       )}
 
       {/* 12-Filter Form + Saved Searches */}
-      <form onSubmit={applyFilters} className="rounded-lg border border-slate-800 bg-[#0d1526] p-4 space-y-3 text-xs">
+      <form onSubmit={applyFilters} className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-4 shadow-sm space-y-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold text-white">Event Filters</h3>
+            <h3 className="font-semibold text-[#2D1E18]">Event Filters</h3>
             <TimeRangeControls
               timeRange={draft.timeRange}
               startDate={draft.startDate}
@@ -343,54 +345,54 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" className="rounded bg-sky-600 px-3.5 py-1.5 font-semibold text-white hover:bg-sky-500">
+            <button type="submit" className="rounded-xl bg-[#E39A7B] px-3.5 py-1.5 font-semibold text-[#2D1E18] hover:bg-[#d78665]">
               Set Filters
             </button>
-            <button type="button" onClick={resetFilters} className="rounded border border-slate-700 px-3 py-1.5 text-slate-300 hover:bg-slate-800">
+            <button type="button" onClick={resetFilters} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-1.5 text-[#5C4339] hover:bg-[#FFD3AC]/60">
               Reset
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <input value={draft.sourceIp} onChange={(e) => setDraft((f) => ({ ...f, sourceIp: e.target.value }))} placeholder="Source IP..." className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200" />
-          <input value={draft.destinationIp} onChange={(e) => setDraft((f) => ({ ...f, destinationIp: e.target.value }))} placeholder="Destination IP / Domain..." className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200" />
-          <input value={draft.port} onChange={(e) => setDraft((f) => ({ ...f, port: e.target.value }))} placeholder="Port (e.g. 443, 80)..." className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200" />
-          <select value={draft.protocol} onChange={(e) => setDraft((f) => ({ ...f, protocol: e.target.value }))} className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200">
+          <input value={draft.sourceIp} onChange={(e) => setDraft((f) => ({ ...f, sourceIp: e.target.value }))} placeholder="Source IP..." className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none" />
+          <input value={draft.destinationIp} onChange={(e) => setDraft((f) => ({ ...f, destinationIp: e.target.value }))} placeholder="Destination IP / Domain..." className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none" />
+          <input value={draft.port} onChange={(e) => setDraft((f) => ({ ...f, port: e.target.value }))} placeholder="Port (e.g. 443, 80)..." className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none" />
+          <select value={draft.protocol} onChange={(e) => setDraft((f) => ({ ...f, protocol: e.target.value }))} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none">
             <option value="all">All Protocols</option>
             {['IPv4', 'IPv6', 'ICMP', 'TCP', 'UDP', 'HTTP', 'HTTPS', 'DNS', 'SMTP', 'FTP', 'SSH'].map((p) => (
               <option key={p} value={p}>{p}</option>
             ))}
           </select>
-          <select value={draft.severity} onChange={(e) => setDraft((f) => ({ ...f, severity: e.target.value }))} className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200">
+          <select value={draft.severity} onChange={(e) => setDraft((f) => ({ ...f, severity: e.target.value }))} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none">
             <option value="all">All Severities</option>
             {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'].map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
-          <select value={draft.eventCategory} onChange={(e) => setDraft((f) => ({ ...f, eventCategory: e.target.value }))} className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200">
+          <select value={draft.eventCategory} onChange={(e) => setDraft((f) => ({ ...f, eventCategory: e.target.value }))} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none">
             <option value="all">All Event Categories</option>
             {(data?.available_categories || []).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
-          <select value={draft.detectionStatus} onChange={(e) => setDraft((f) => ({ ...f, detectionStatus: e.target.value }))} className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200">
+          <select value={draft.detectionStatus} onChange={(e) => setDraft((f) => ({ ...f, detectionStatus: e.target.value }))} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none">
             <option value="all">All Detection Statuses</option>
             <option value="suspicious_all">All Suspicious (Suspicious + Potential + Policy Block)</option>
             {['Confirmed Attack', 'Potential Attack', 'Suspicious Activity', 'Blocked Policy Connection', 'Normal Traffic'].map((d) => (
               <option key={d} value={d}>{d}</option>
             ))}
           </select>
-          <select value={draft.action} onChange={(e) => setDraft((f) => ({ ...f, action: e.target.value }))} className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200">
+          <select value={draft.action} onChange={(e) => setDraft((f) => ({ ...f, action: e.target.value }))} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none">
             <option value="all">All Firewall Actions</option>
             <option value="blocked_all">All Stopped (Blocked / Dropped / Refused)</option>
             {['Blocked', 'Dropped', 'Connection Refused', 'Alert Generated', 'Under Investigation', 'Logged', 'Allowed'].map((a) => (
               <option key={a} value={a}>{a}</option>
             ))}
           </select>
-          <select value={draft.attackType} onChange={(e) => setDraft((f) => ({ ...f, attackType: e.target.value }))} className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200">
+          <select value={draft.attackType} onChange={(e) => setDraft((f) => ({ ...f, attackType: e.target.value }))} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none">
             <option value="all">All Attack Names</option>
             {(data?.available_attack_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
-          <input value={draft.application} onChange={(e) => setDraft((f) => ({ ...f, application: e.target.value }))} placeholder="Application / Process..." className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200" />
-          <input value={draft.host} onChange={(e) => setDraft((f) => ({ ...f, host: e.target.value }))} placeholder="Monitored Host..." className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200" />
-          <select value={draft.pageSize} onChange={(e) => setDraft((f) => ({ ...f, pageSize: e.target.value }))} className="rounded border border-slate-700 bg-[#090f1d] px-2.5 py-1.5 text-slate-200">
+          <input value={draft.application} onChange={(e) => setDraft((f) => ({ ...f, application: e.target.value }))} placeholder="Application / Process..." className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none" />
+          <input value={draft.host} onChange={(e) => setDraft((f) => ({ ...f, host: e.target.value }))} placeholder="Monitored Host..." className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none" />
+          <select value={draft.pageSize} onChange={(e) => setDraft((f) => ({ ...f, pageSize: e.target.value }))} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1.5 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none">
             <option value="25">25 rows / page</option>
             <option value="50">50 rows / page</option>
             <option value="100">100 rows / page</option>
@@ -399,11 +401,11 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
         </div>
 
         {/* Saved Searches Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EED5BE] pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-slate-400">Saved Searches:</span>
+            <span className="text-[#8B6A5C]">Saved Searches:</span>
             {savedSearches.map((ss) => (
-              <span key={ss.id} className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#090f1d] px-2 py-0.5">
+              <span key={ss.id} className="inline-flex items-center gap-1 rounded-lg border border-[#E6CBB3] bg-[#FAF0E6] px-2 py-0.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -412,23 +414,23 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
                     setApplied(next);
                     setPage(1);
                   }}
-                  className="text-sky-300 hover:underline"
+                  className="font-medium text-[#9E4F30] hover:underline"
                 >
                   {ss.name}
                 </button>
-                <button type="button" onClick={() => deleteSaved(ss.id)} className="text-slate-500 hover:text-rose-400">×</button>
+                <button type="button" onClick={() => deleteSaved(ss.id)} className="text-[#8B6A5C] hover:text-[#7A1E17]">×</button>
               </span>
             ))}
-            {!savedSearches.length && <span className="text-slate-500">None saved yet.</span>}
+            {!savedSearches.length && <span className="text-[#967568]">None saved yet.</span>}
           </div>
           <div className="flex items-center gap-1.5">
             <input
               value={searchName}
               onChange={(e) => setSearchName(e.target.value)}
               placeholder="Save search name..."
-              className="rounded border border-slate-700 bg-[#090f1d] px-2 py-1 text-slate-200"
+              className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1 text-[#2D1E18] focus:border-[#E39A7B] focus:outline-none"
             />
-            <button type="button" onClick={saveCurrentSearch} className="rounded border border-slate-700 px-2.5 py-1 text-slate-200 hover:bg-slate-800">
+            <button type="button" onClick={saveCurrentSearch} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1 font-medium text-[#2D1E18] hover:bg-[#FFD3AC]/60">
               Save Search
             </button>
           </div>
@@ -436,43 +438,43 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
       </form>
 
       {loading && !data ? (
-        <p className="py-10 text-center text-xs text-slate-400">Loading Unified Security Events...</p>
+        <p className="py-10 text-center text-xs text-[#8B6A5C]">Loading Unified Security Events...</p>
       ) : viewTab === 'correlated' ? (
         <div className="space-y-3 text-xs">
           {(data?.correlated_groups || []).map((grp) => {
             const isOpen = expandedGroup === grp.incident_id;
             return (
-              <div key={grp.incident_id} className="rounded-lg border border-slate-800 bg-[#0d1526] p-4 space-y-2">
+              <div key={grp.incident_id} className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-4 shadow-sm space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-bold text-sky-300">{grp.incident_code}</span>
-                    <span className="font-semibold text-white">{grp.title}</span>
+                    <span className="font-mono font-bold text-[#9E4F30]">{grp.incident_code}</span>
+                    <span className="font-semibold text-[#2D1E18]">{grp.title}</span>
                     <SeverityPill severity={grp.severity} />
-                    <span className="rounded border border-slate-700 px-2 py-0.5 text-slate-300">{grp.status}</span>
+                    <span className="rounded-full border border-[#E6CBB3] bg-[#FAF0E6] px-2 py-0.5 text-[#5C4339]">{grp.status}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setExpandedGroup(isOpen ? null : grp.incident_id)}
-                    className="rounded border border-slate-700 px-2.5 py-1 text-sky-300 hover:bg-slate-800"
+                    className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-2.5 py-1 font-medium text-[#7A3519] hover:bg-[#FFD3AC]/60"
                   >
                     {isOpen ? 'Hide Timeline ▲' : `Expand (${grp.total_related_events} events) ▼`}
                   </button>
                 </div>
-                <p className="text-slate-300">{grp.correlation_reason}</p>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[#5C4339]">{grp.correlation_reason}</p>
+                <p className="text-[11px] text-[#8B6A5C]">
                   First Seen: {formatIST(grp.first_seen)} · Last Seen: {formatIST(grp.last_seen)} · Affected Hosts: {grp.affected_hosts.join(', ') || 'N/A'}
                 </p>
                 {isOpen && (
-                  <div className="border-t border-slate-800 pt-2 space-y-1.5">
+                  <div className="border-t border-[#EED5BE] pt-2 space-y-1.5">
                     {(grp.events || []).map((ev) => (
                       <button
                         key={ev.id}
                         type="button"
                         onClick={() => setSelectedEvent(ev)}
-                        className="flex w-full items-center justify-between rounded border border-slate-800 bg-[#090f1d] px-3 py-1.5 text-left hover:border-sky-600"
+                        className="flex w-full items-center justify-between rounded-xl border border-[#EED5BE] bg-[#FAF0E6]/70 px-3 py-1.5 text-left hover:border-[#E39A7B] hover:bg-[#FFD3AC]/30"
                       >
-                        <span className="font-mono text-slate-300">{formatIST(ev.timestamp)} — {ev.attack_name} ({ev.source_ip} → {ev.destination_ip})</span>
-                        <span className="text-rose-300 font-semibold">{ev.firewall_action}</span>
+                        <span className="font-mono text-[#2D1E18]">{formatIST(ev.timestamp)} — {ev.attack_name} ({ev.source_ip} → {ev.destination_ip})</span>
+                        <span className="text-[#7A1E17] font-semibold">{ev.firewall_action}</span>
                       </button>
                     ))}
                   </div>
@@ -481,16 +483,16 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
             );
           })}
           {!(data?.correlated_groups || []).length && (
-            <p className="rounded-lg border border-slate-800 bg-[#0d1526] p-8 text-center text-slate-500">
+            <p className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-8 text-center text-[#967568]">
               No evidence-correlated event groups match the active filters.
             </p>
           )}
         </div>
       ) : (
-        <div className="rounded-lg border border-slate-800 bg-[#0d1526]">
+        <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800 bg-[#090f1d] uppercase text-slate-400">
+              <thead className="border-b border-[#EED5BE] bg-[#FAF0E6] uppercase text-[#6E5045]">
                 <tr>
                   {activeCols.map((col) => (
                     <th
@@ -500,19 +502,19 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
                         setSortDir((d) => (sortCol === col.key ? (d === 'asc' ? 'desc' : 'asc') : 'desc'));
                         setSortCol(col.key);
                       }}
-                      className="cursor-pointer px-3 py-2.5 select-none hover:text-white"
+                      className="cursor-pointer px-3 py-2.5 select-none hover:text-[#2D1E18]"
                     >
                       {col.label} {sortCol === col.key ? (sortDir === 'asc' ? '▲' : '▼') : ''}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/80">
+              <tbody className="divide-y divide-[#F1DEC9]">
                 {items.map((ev) => (
                   <tr
                     key={ev.id}
                     onClick={() => setSelectedEvent(ev)}
-                    className="cursor-pointer hover:bg-slate-800/40"
+                    className="cursor-pointer hover:bg-[#FFD3AC]/20"
                   >
                     {activeCols.map((col) => (
                       <td key={col.key} className="px-3 py-2">{renderCell(ev, col.key)}</td>
@@ -521,7 +523,7 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
                 ))}
                 {!items.length && (
                   <tr>
-                    <td colSpan={activeCols.length || 1} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={activeCols.length || 1} className="px-4 py-10 text-center text-[#967568]">
                       No security events match your active filters.
                     </td>
                   </tr>
@@ -529,14 +531,14 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
               </tbody>
             </table>
           </div>
-          <div className="flex items-center justify-between border-t border-slate-800 px-4 py-2.5 text-xs text-slate-400">
+          <div className="flex items-center justify-between border-t border-[#EED5BE] bg-[#FAF0E6]/40 px-4 py-2.5 text-xs text-[#6E5045]">
             <span>Page {data?.live_traffic?.page || 1} of {data?.live_traffic?.total_pages || 1} ({data?.live_traffic?.total || 0} total)</span>
             <div className="flex gap-2">
               <button
                 type="button"
                 disabled={(data?.live_traffic?.page || 1) <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded border border-slate-700 px-3 py-1 text-slate-200 disabled:opacity-40"
+                className="rounded-xl border border-[#E6CBB3] bg-[#FFFDF9] px-3 py-1 text-[#2D1E18] hover:bg-[#FFD3AC]/50 disabled:opacity-40"
               >
                 Previous
               </button>
@@ -544,7 +546,7 @@ export function UnifiedEventsPage({ initialFilters = null, onNavigateHost, onNav
                 type="button"
                 disabled={(data?.live_traffic?.page || 1) >= (data?.live_traffic?.total_pages || 1)}
                 onClick={() => setPage((p) => p + 1)}
-                className="rounded border border-slate-700 px-3 py-1 text-slate-200 disabled:opacity-40"
+                className="rounded-xl border border-[#E6CBB3] bg-[#FFFDF9] px-3 py-1 text-[#2D1E18] hover:bg-[#FFD3AC]/50 disabled:opacity-40"
               >
                 Next
               </button>
