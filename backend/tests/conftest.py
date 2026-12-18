@@ -18,6 +18,7 @@ if str(BACKEND_DIR) not in sys.path:
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["REDIS_URL"] = ""
 os.environ["SENTINEL_FIREBASE_AUTO_SYNC"] = "0"
+os.environ["SENTINEL_DLP_AUTO_SYNC"] = "0"
 os.environ["FIREBASE_PROJECT_ID"] = ""
 os.environ["FIREBASE_SERVICE_ACCOUNT_JSON"] = ""
 os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = ""

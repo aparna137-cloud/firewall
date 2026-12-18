@@ -3,17 +3,142 @@ import { apiRequest } from '../../api/client';
 import { formatIST } from '../../utils/time';
 import { EnterpriseEventModal, SeverityPill } from '../../components/enterprise/Common';
 
+function TrafficScopeSection({ section, accent, badgeLabel, onSelectRow }) {
+  const [viewMode, setViewMode] = useState('active');
+  const activeRows = section?.active_connections || [];
+  const recentRows = section?.recent_traffic || [];
+  const rows = viewMode === 'active' ? activeRows : recentRows;
+
+  const borderMap = {
+    self: 'border-[#E6CBB3]',
+    lan: 'border-[#DBB06B]',
+    internet: 'border-[#E39A7B]',
+  };
+  const pillMap = {
+    self: 'border-[#E6CBB3] bg-[#FAF0E6] text-[#5C4339]',
+    lan: 'border-[#DBB06B] bg-[#FDF6E7] text-[#6D4C12]',
+    internet: 'border-[#E39A7B] bg-[#FFF5EC] text-[#7A3519]',
+  };
+
+  return (
+    <div className={`rounded-2xl border ${borderMap[accent] || 'border-[#EED5BE]'} bg-[#FFFDF9] p-5 space-y-3 shadow-[0_4px_18px_-6px_rgba(120,66,42,0.08)]`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${pillMap[accent] || pillMap.self}`}>
+              {badgeLabel}
+            </span>
+            <h3 className="text-sm font-bold text-[#2D1E18]">{section?.title}</h3>
+          </div>
+          <p className="text-[11px] text-[#7C5C4E]">{section?.subtitle}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-lg border border-[#F3DFCE] bg-[#FAF0E6] px-2.5 py-1 text-[11px] font-semibold text-[#2D1E18]">
+            Active: {section?.active_count ?? 0}
+          </span>
+          <span className="rounded-lg border border-[#F3DFCE] bg-[#FAF0E6] px-2.5 py-1 text-[11px] font-semibold text-[#5C4339]">
+            Total: {section?.total_count ?? 0}
+          </span>
+          {(section?.blocked_count ?? 0) > 0 && (
+            <span className="rounded-lg border border-[#FFB5AB] bg-[#FFF0ED] px-2.5 py-1 text-[11px] font-semibold text-[#7A1E17]">
+              Blocked: {section.blocked_count}
+            </span>
+          )}
+          <div className="inline-flex rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('active')}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                viewMode === 'active' ? 'bg-[#FFD3AC] text-[#2D1E18]' : 'text-[#6E5045] hover:text-[#2D1E18]'
+              }`}
+            >
+              Active ({activeRows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('all')}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                viewMode === 'all' ? 'bg-[#FFD3AC] text-[#2D1E18]' : 'text-[#6E5045] hover:text-[#2D1E18]'
+              }`}
+            >
+              All Traffic ({recentRows.length})
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto max-h-72 overflow-y-auto rounded-xl border border-[#F3DFCE]">
+        <table className="w-full text-left">
+          <thead className="border-b border-[#EED5BE] bg-[#FAF0E6] uppercase text-[#6E5045] sticky top-0">
+            <tr>
+              <th className="px-3 py-2">Source IP : Port</th>
+              <th className="px-3 py-2">Destination / Host : Port</th>
+              <th className="px-3 py-2">DNS / Readable Name</th>
+              <th className="px-3 py-2">Net / Transport</th>
+              <th className="px-3 py-2">App / Process</th>
+              <th className="px-3 py-2">Dir / State</th>
+              <th className="px-3 py-2">Action</th>
+              <th className="px-3 py-2">Monitoring Source</th>
+              <th className="px-3 py-2">Observed (IST)</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#F3DFCE]">
+            {rows.map((ev) => (
+              <tr key={`${accent}-${viewMode}-${ev.id}`} onClick={() => onSelectRow(ev)} className="cursor-pointer hover:bg-[#FFF5EC]">
+                <td className="px-3 py-2 font-mono text-[#2D1E18]">{ev.source_ip}:{ev.source_port ?? '*'}</td>
+                <td className="px-3 py-2 font-mono font-semibold text-[#7A3519]">{ev.destination_ip}:{ev.destination_port ?? '*'}</td>
+                <td
+                  className="px-3 py-2 font-medium text-[#2D1E18]"
+                  title={[
+                    ev.destination_host_info?.ptr ? `PTR: ${ev.destination_host_info.ptr}` : '',
+                    ev.destination_host_info?.tls_cn ? `TLS: ${ev.destination_host_info.tls_cn}` : '',
+                    ev.destination_host_info?.org ? `Org: ${ev.destination_host_info.org}` : '',
+                    ev.destination_host_info?.country ? `Country: ${ev.destination_host_info.country}` : '',
+                    ev.source_dns ? `Source: ${ev.source_dns}` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' | ')}
+                >
+                  {ev.destination_dns || '-'}
+                </td>
+                <td className="px-3 py-2 text-[#5C4339]">{ev.network_protocol || 'IPv4'} / {ev.transport_protocol || ev.protocol}</td>
+                <td className="px-3 py-2 text-[#2D1E18]">
+                  {ev.application_protocol && ev.application_protocol !== 'Unknown' ? ev.application_protocol : ev.application || 'Unknown'}
+                </td>
+                <td className="px-3 py-2 uppercase text-[#6D4C12] font-semibold">
+                  {ev.direction} · {ev.connection_state || 'N/A'}
+                </td>
+                <td className="px-3 py-2 font-semibold text-[#7A1E17]">{ev.firewall_action}</td>
+                <td className="px-3 py-2 text-[#5C4339]">{ev.source_component || ev.origin_source}</td>
+                <td className="px-3 py-2 whitespace-nowrap text-[#8B6A5C]">{formatIST(ev.timestamp)}</td>
+              </tr>
+            ))}
+            {!rows.length && (
+              <tr>
+                <td colSpan={9} className="px-4 py-6 text-center text-[#8B6A5C]">
+                  No {viewMode === 'active' ? 'active connections' : 'traffic records'} in this section for the current filter.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export function ConnectionMonitoringPage() {
   const [data, setData] = useState(null);
   const [search, setSearch] = useState('');
   const [protocol, setProtocol] = useState('all');
   const [source, setSource] = useState('all');
-  const [page, setPage] = useState(1);
+  const [activeSectionTab, setActiveSectionTab] = useState('all');
   const [selected, setSelected] = useState(null);
 
   const load = () =>
     apiRequest(
-      `/api/attack-monitoring/overview?search=${encodeURIComponent(search)}&protocol=${encodeURIComponent(protocol)}&source=${source}&page=${page}&page_size=50`
+      `/api/attack-monitoring/overview?search=${encodeURIComponent(search)}&protocol=${encodeURIComponent(protocol)}&source=${source}&page=1&page_size=200`
     )
       .then(setData)
       .catch(() => {});
@@ -22,91 +147,150 @@ export function ConnectionMonitoringPage() {
     load();
     const t = setInterval(load, 3000);
     return () => clearInterval(t);
-  }, [search, protocol, source, page]);
+  }, [search, protocol, source]);
 
   const protocols = data?.connection_protocols || [];
-  const activeConns = data?.active_connections || [];
-  const items = data?.live_traffic?.items || [];
+  const sections = data?.network_traffic_sections || {
+    self: {
+      key: 'self',
+      title: 'Device Connected to Itself',
+      subtitle: 'Loopback (127.0.0.1 / ::1), localhost IPC, and local host listeners.',
+      active_count: 0,
+      total_count: 0,
+      blocked_count: 0,
+      active_connections: [],
+      recent_traffic: [],
+    },
+    lan: {
+      key: 'lan',
+      title: 'Device Connected to LAN / WLAN',
+      subtitle: 'Local network peers, Wi-Fi / Ethernet router & private subnet traffic (RFC1918 / link-local).',
+      active_count: 0,
+      total_count: 0,
+      blocked_count: 0,
+      active_connections: [],
+      recent_traffic: [],
+    },
+    internet: {
+      key: 'internet',
+      title: 'Device Connected to Internet',
+      subtitle: 'External public IPv4/IPv6 WAN connections, websites, and open HTTPS proxy tunnels.',
+      active_count: 0,
+      total_count: 0,
+      blocked_count: 0,
+      active_connections: [],
+      recent_traffic: [],
+    },
+  };
 
   return (
     <div className="space-y-5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-5 shadow-[0_4px_18px_-6px_rgba(120,66,42,0.08)]">
         <div>
-          <h2 className="text-base font-bold text-[#2D1E18]">Network &amp; Connection Monitoring</h2>
+          <h2 className="text-base font-bold text-[#2D1E18]">Network &amp; Connection Monitoring (3 Traffic Zones)</h2>
           <p className="text-[#6E5045]">
-            Live open HTTPS Proxy tunnels + active OS sockets, separating Network Layer (IPv4/IPv6/ICMP), Transport Layer (TCP/UDP), and Application Layer. Socket port 443 is never claimed as inspected HTTPS without WAF Proxy inspection.
+            Live traffic separated into Device-to-Self (Loopback), Device-to-LAN/WLAN, and Device-to-Internet. Auto-refreshes every 3s.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <input
             value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            onChange={(e) => setSearch(e.target.value)}
             placeholder="Search host, IP, process, port..."
             className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-1.5 text-[#2D1E18] outline-none focus:border-[#E39A7B] focus:bg-[#FFFDF9]"
           />
-          <select value={source} onChange={(e) => { setSource(e.target.value); setPage(1); }} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-1.5 text-[#2D1E18] outline-none focus:border-[#E39A7B]">
+          <select value={source} onChange={(e) => setSource(e.target.value)} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-1.5 text-[#2D1E18] outline-none focus:border-[#E39A7B]">
             <option value="all">All Active Sources</option>
             <option value="events">WAF Engine &amp; Proxy Logs</option>
             <option value="sockets">Windows Socket Monitor &amp; Tunnels</option>
           </select>
-          <select value={protocol} onChange={(e) => { setProtocol(e.target.value); setPage(1); }} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-1.5 text-[#2D1E18] outline-none focus:border-[#E39A7B]">
+          <select value={protocol} onChange={(e) => setProtocol(e.target.value)} className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6]/60 px-3 py-1.5 text-[#2D1E18] outline-none focus:border-[#E39A7B]">
             <option value="all">All Protocols</option>
             {protocols.map((p) => <option key={p.protocol} value={p.protocol}>{p.protocol} ({p.layer})</option>)}
           </select>
-        </div>
-      </div>
-
-      {/* Active Connections Right Now */}
-      <div className="rounded-2xl border border-[#FFD3AC] bg-[#FFFDF9] p-5 space-y-3 shadow-[0_4px_18px_-6px_rgba(120,66,42,0.08)]">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-bold text-[#2D1E18]">
-              Active Connections Right Now ({activeConns.length})
-            </h3>
-            <p className="text-[11px] text-[#7C5C4E]">
-              Live open HTTPS CONNECT tunnels in WAF Proxy (e.g. active browser tabs/WebSockets) and active ESTABLISHED host OS sockets. Auto-refreshes every 3s.
-            </p>
-          </div>
           <button type="button" onClick={load} className="rounded-xl border border-[#E39A7B] bg-[#FAF0E6] px-3 py-1.5 font-semibold text-[#2D1E18] hover:bg-[#FFD3AC]/60 transition cursor-pointer">
             Refresh Now
           </button>
         </div>
-        <div className="overflow-x-auto max-h-72 overflow-y-auto rounded-xl border border-[#F3DFCE]">
-          <table className="w-full text-left">
-            <thead className="border-b border-[#EED5BE] bg-[#FAF0E6] uppercase text-[#6E5045] sticky top-0">
-              <tr>
-                <th className="px-3 py-2">Source IP : Port</th>
-                <th className="px-3 py-2">Destination / Host : Port</th>
-                <th className="px-3 py-2">Net / Transport</th>
-                <th className="px-3 py-2">App / Process</th>
-                <th className="px-3 py-2">State</th>
-                <th className="px-3 py-2">Monitoring Source</th>
-                <th className="px-3 py-2">Started / Observed</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3DFCE]">
-              {activeConns.map((ev) => (
-                <tr key={`act-${ev.id}`} onClick={() => setSelected(ev)} className="cursor-pointer hover:bg-[#FFF5EC]">
-                  <td className="px-3 py-2 font-mono text-[#2D1E18]">{ev.source_ip}:{ev.source_port ?? '*'}</td>
-                  <td className="px-3 py-2 font-mono font-semibold text-[#7A3519]">{ev.destination_ip}:{ev.destination_port ?? '*'}</td>
-                  <td className="px-3 py-2 text-[#5C4339]">{ev.network_protocol} / {ev.transport_protocol}</td>
-                  <td className="px-3 py-2 text-[#2D1E18]">{ev.application_protocol !== 'Unknown' ? ev.application_protocol : ev.application}</td>
-                  <td className="px-3 py-2 font-semibold text-[#6D4C12]">{ev.connection_state}</td>
-                  <td className="px-3 py-2 text-[#5C4339]">{ev.origin_source}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-[#8B6A5C]">{formatIST(ev.timestamp)}</td>
-                </tr>
-              ))}
-              {!activeConns.length && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-6 text-center text-[#8B6A5C]">
-                    No active open proxy tunnels or ESTABLISHED sockets match your current filter. (Ensure Windows Proxy 127.0.0.1:8080 is enabled for browser traffic, or open new tabs/pages.)
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
       </div>
+
+      {/* 3-Zone Traffic Summary Selector */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => setActiveSectionTab('all')}
+          className={`rounded-2xl border p-4 text-left transition cursor-pointer ${
+            activeSectionTab === 'all'
+              ? 'border-[#E39A7B] bg-gradient-to-br from-[#FFFDF9] to-[#FFF2E5] shadow-sm'
+              : 'border-[#EED5BE] bg-[#FFFDF9] hover:border-[#E39A7B]'
+          }`}
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E5045]">All 3 Traffic Sections</p>
+          <p className="mt-1.5 text-xl font-bold text-[#2D1E18]">
+            {(sections.self?.active_count || 0) + (sections.lan?.active_count || 0) + (sections.internet?.active_count || 0)} Active
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#8B6A5C]">
+            {(sections.self?.total_count || 0) + (sections.lan?.total_count || 0) + (sections.internet?.total_count || 0)} total records
+          </p>
+        </button>
+
+        {[
+          { key: 'self', label: '1. Device → Itself', hint: 'Loopback & Localhost' },
+          { key: 'lan', label: '2. Device → LAN / WLAN', hint: 'Private & Wi-Fi Peers' },
+          { key: 'internet', label: '3. Device → Internet', hint: 'Public WAN & Proxy' },
+        ].map((card) => {
+          const sec = sections[card.key] || {};
+          const selectedCard = activeSectionTab === card.key;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => setActiveSectionTab(selectedCard ? 'all' : card.key)}
+              className={`rounded-2xl border p-4 text-left transition cursor-pointer ${
+                selectedCard
+                  ? 'border-[#E39A7B] bg-gradient-to-br from-[#FFFDF9] to-[#FFF2E5] shadow-sm'
+                  : 'border-[#EED5BE] bg-[#FFFDF9] hover:border-[#E39A7B]'
+              }`}
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E5045]">{card.label}</p>
+              <p className="mt-1.5 text-xl font-bold text-[#2D1E18]">{sec.active_count ?? 0} Active</p>
+              <p className="mt-0.5 text-[11px] text-[#8B6A5C]">
+                {sec.total_count ?? 0} total · {card.hint}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Section 1: Device Connected to Itself */}
+      {(activeSectionTab === 'all' || activeSectionTab === 'self') && (
+        <TrafficScopeSection
+          section={sections.self}
+          accent="self"
+          badgeLabel="Section 1 · Self / Loopback"
+          onSelectRow={setSelected}
+        />
+      )}
+
+      {/* Section 2: Device Connected to LAN / WLAN */}
+      {(activeSectionTab === 'all' || activeSectionTab === 'lan') && (
+        <TrafficScopeSection
+          section={sections.lan}
+          accent="lan"
+          badgeLabel="Section 2 · LAN / WLAN"
+          onSelectRow={setSelected}
+        />
+      )}
+
+      {/* Section 3: Device Connected to Internet */}
+      {(activeSectionTab === 'all' || activeSectionTab === 'internet') && (
+        <TrafficScopeSection
+          section={sections.internet}
+          accent="internet"
+          badgeLabel="Section 3 · Internet / WAN"
+          onSelectRow={setSelected}
+        />
+      )}
 
       {/* Layer-Separated Protocol Matrix */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
@@ -126,78 +310,6 @@ export function ConnectionMonitoringPage() {
             </div>
           </div>
         ))}
-      </div>
-
-      {/* Connection Events History Table */}
-      <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] overflow-x-auto shadow-[0_4px_18px_-6px_rgba(120,66,42,0.08)]">
-        <div className="border-b border-[#EED5BE] px-4 py-3 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-[#2D1E18]">All Connection Records ({data?.live_traffic?.total ?? 0})</h3>
-          <span className="text-[#7C5C4E]">Page {data?.live_traffic?.page || 1} of {data?.live_traffic?.total_pages || 1}</span>
-        </div>
-        <table className="w-full text-left">
-          <thead className="border-b border-[#EED5BE] bg-[#FAF0E6] uppercase text-[#6E5045]">
-            <tr>
-              <th className="px-3 py-2.5">Source IP : Port</th>
-              <th className="px-3 py-2.5">Destination : Port</th>
-              <th className="px-3 py-2.5">Network</th>
-              <th className="px-3 py-2.5">Transport</th>
-              <th className="px-3 py-2.5">App Protocol</th>
-              <th className="px-3 py-2.5">Application</th>
-              <th className="px-3 py-2.5">Dir / State</th>
-              <th className="px-3 py-2.5">Action</th>
-              <th className="px-3 py-2.5">Monitoring Source</th>
-              <th className="px-3 py-2.5">Time (IST)</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#F3DFCE]">
-            {items.map((ev) => (
-              <tr key={ev.id} onClick={() => setSelected(ev)} className="cursor-pointer hover:bg-[#FFF5EC]">
-                <td className="px-3 py-2 font-mono text-[#2D1E18]">{ev.source_ip}:{ev.source_port ?? '*'}</td>
-                <td className="px-3 py-2 font-mono text-[#7A3519]">{ev.destination_ip}:{ev.destination_port ?? '*'}</td>
-                <td className="px-3 py-2 text-[#5C4339]">{ev.network_protocol || 'IPv4'}</td>
-                <td className="px-3 py-2 text-[#5C4339]">{ev.transport_protocol || ev.protocol}</td>
-                <td className="px-3 py-2 text-[#5C4339]">
-                  {ev.application_protocol === 'Unknown' && ev.application_hint ? (
-                    <span className="text-[#8B6A5C]" title="Socket port hint only — payload not inspected">{ev.application_hint}</span>
-                  ) : (
-                    ev.application_protocol || 'Unknown'
-                  )}
-                </td>
-                <td className="px-3 py-2 text-[#5C4339]">{ev.application || 'Unknown'}</td>
-                <td className="px-3 py-2 uppercase text-[#7C5C4E]">{ev.direction} · {ev.connection_state || 'N/A'}</td>
-                <td className="px-3 py-2 font-semibold text-[#7A1E17]">{ev.firewall_action}</td>
-                <td className="px-3 py-2 text-[#5C4339]">{ev.source_component || ev.origin_source}</td>
-                <td className="px-3 py-2 whitespace-nowrap text-[#8B6A5C]">{formatIST(ev.timestamp)}</td>
-              </tr>
-            ))}
-            {!items.length && (
-              <tr>
-                <td colSpan={10} className="px-4 py-8 text-center text-[#967568]">No connection events recorded for this filter.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        <div className="flex items-center justify-between border-t border-[#EED5BE] px-4 py-2.5 text-[#7C5C4E]">
-          <span>Showing {items.length} of {data?.live_traffic?.total || 0}</span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={(data?.live_traffic?.page || 1) <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-1 font-medium text-[#2D1E18] disabled:opacity-40"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={(data?.live_traffic?.page || 1) >= (data?.live_traffic?.total_pages || 1)}
-              onClick={() => setPage((p) => p + 1)}
-              className="rounded-xl border border-[#E6CBB3] bg-[#FAF0E6] px-3 py-1 font-medium text-[#2D1E18] disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
-        </div>
       </div>
 
       <EnterpriseEventModal event={selected} onClose={() => setSelected(null)} />

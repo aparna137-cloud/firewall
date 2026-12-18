@@ -41,6 +41,9 @@ class Settings(BaseModel):
     jwt_secret: str = os.getenv("JWT_SECRET", "sentinelwaf-dev-secret-change-in-production")
     jwt_exp_minutes: int = int(os.getenv("JWT_EXP_MINUTES", "480"))
     gateway_shared_key: str = os.getenv("GATEWAY_SHARED_KEY", "sentinel-gateway-internal-key")
+    dlp_service_url: str = os.getenv("DLP_SERVICE_URL", "http://127.0.0.1:8001").strip()
+    dlp_bridge_email: str = os.getenv("DLP_BRIDGE_EMAIL", "dlp-bridge@sentinelwaf.io").strip()
+    dlp_bridge_password: str = os.getenv("DLP_BRIDGE_PASSWORD", "SentinelDlpBridge#2026!")
     cors_origins: list[str] = [
         origin.strip()
         for origin in os.getenv(

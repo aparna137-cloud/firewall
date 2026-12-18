@@ -34,6 +34,12 @@ function NavIcon({ name, active }) {
           <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
         </svg>
       );
+    case 'dlp':
+      return (
+        <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+      );
     case 'alerts':
       return (
         <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
@@ -60,6 +66,15 @@ const PRIMARY_SECTIONS = [
   { id: 'overview', label: 'Dashboard', icon: 'dashboard', children: [{ id: 'analytics', label: 'Security Analytics' }, { id: 'system-health', label: 'System Health' }] },
   { id: 'connections', label: 'Network Monitoring', icon: 'network', children: [{ id: 'network-discovery', label: 'LAN Device Discovery' }, { id: 'host-profile', label: 'Host Profiles' }] },
   { id: 'policies', label: 'Firewall Management', icon: 'firewall', children: [{ id: 'threat-intel', label: 'Threat Intelligence' }] },
+  {
+    id: 'dlp-overview',
+    label: 'Data Loss Prevention',
+    icon: 'dlp',
+    children: [
+      { id: 'dlp-policies', label: 'DLP Policies & Simulator' },
+      { id: 'dlp-events', label: 'DLP Alerts & Events' },
+    ],
+  },
   { id: 'webcontrol', label: 'URL Scanner', icon: 'url', children: [] },
   { id: 'detection-matrix', label: 'WAF Monitoring', icon: 'waf', children: [{ id: 'attacks-legacy', label: 'Combined Attack View' }] },
   { id: 'notifications', label: 'Security Alerts', icon: 'alerts', children: [{ id: 'incidents', label: 'Incident Management' }] },

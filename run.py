@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 ROOT_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = ROOT_DIR / "backend"
 FRONTEND_DIR = ROOT_DIR / "frontend"
+DLP_DIR = ROOT_DIR / "services" / "dlp"
 
 _print_lock = threading.Lock()
 
@@ -244,6 +245,18 @@ def _ensure_frontend_deps(npm_exe: str) -> None:
     subprocess.run([npm_exe, "install"], cwd=FRONTEND_DIR, check=True)
 
 
+def _resolve_dlp_python() -> str:
+    """Return the Python executable inside services/dlp/.venv if present, else current Python."""
+    candidates = [
+        DLP_DIR / ".venv" / "Scripts" / "python.exe",
+        DLP_DIR / ".venv" / "bin" / "python",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    return sys.executable
+
+
 def _start_process(
     cmd: list[str],
     cwd: Path,
@@ -314,7 +327,18 @@ def main() -> int:
     frontend_cmd = [npm_exe, "run", "dev"]
 
     backend_env = _sanitize_local_env(os.environ)
+    backend_env.setdefault("DLP_SERVICE_URL", "http://127.0.0.1:8001")
     frontend_env = os.environ.copy()
+
+    dlp_env = _sanitize_local_env(os.environ)
+    _load_dotenv_into(dlp_env, DLP_DIR / ".env")
+    if not dlp_env.get("ZPLUS_SECRET_KEY") or "replace-with-a-long-random-secret" in dlp_env.get("ZPLUS_SECRET_KEY", ""):
+        dlp_env["ZPLUS_SECRET_KEY"] = "sentinelwaf-dlp-sidecar-dev-secret-key-2026-change-in-prod"
+    dlp_env.setdefault("ZPLUS_DATABASE_URL", "sqlite:///./zplus_dlp.db")
+    if backend_env.get("DLP_BRIDGE_EMAIL"):
+        dlp_env.setdefault("ZPLUS_BRIDGE_EMAIL", backend_env["DLP_BRIDGE_EMAIL"])
+    if backend_env.get("DLP_BRIDGE_PASSWORD"):
+        dlp_env.setdefault("ZPLUS_BRIDGE_PASSWORD", backend_env["DLP_BRIDGE_PASSWORD"])
 
     processes: list[tuple[str, subprocess.Popen[str], int | None, threading.Thread]] = []
 
@@ -344,6 +368,20 @@ def main() -> int:
             processes.append(("proxy", proxy_proc, proxy_job, proxy_thread))
             if not _wait_for_port(proxy_proc, "127.0.0.1", 8080, timeout=15.0):
                 _log("runner", "Warning: Local proxy did not become ready on 127.0.0.1:8080.")
+
+        if DLP_DIR.is_dir():
+            if _is_port_open("127.0.0.1", 8001):
+                _log("runner", "Port 8001 is already in use; using existing ZPlus DLP sidecar.")
+            else:
+                dlp_python = _resolve_dlp_python()
+                dlp_cmd = [dlp_python, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8001"]
+                if not args.no_reload:
+                    dlp_cmd.append("--reload")
+                _log("runner", "Starting ZPlus DLP Sidecar (http://127.0.0.1:8001)...")
+                dlp_proc, dlp_job, dlp_thread = _start_process(dlp_cmd, DLP_DIR, "dlp", dlp_env)
+                processes.append(("dlp", dlp_proc, dlp_job, dlp_thread))
+                if not _wait_for_port(dlp_proc, "127.0.0.1", 8001, timeout=20.0):
+                    _log("runner", "Warning: ZPlus DLP sidecar did not become ready on http://127.0.0.1:8001.")
 
         _log("runner", "Starting SentinelWAF Frontend (http://localhost:5173)...")
         _log("runner", "Press Ctrl+C to stop all services.")

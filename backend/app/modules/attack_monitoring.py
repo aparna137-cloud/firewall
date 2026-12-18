@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import ipaddress
 import json
+import os
 import re
+import socket
+import ssl
+import threading
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+import requests
 
 from app.db.database import ensure_org_defaults, get_db
 from app.modules.ai_assistant import ATTACK_KNOWLEDGE
@@ -20,7 +28,7 @@ from app.modules.enterprise_telemetry import (
     build_enterprise_matrix,
 )
 from app.modules.incidents import correlate_events_for_org
-from app.modules.system_health import compute_system_health
+from app.modules.system_health import compute_system_health, compute_system_scorecard
 from app.modules.system_monitor import collect_system_telemetry
 
 router = APIRouter(prefix="/api/attack-monitoring", tags=["Attack Monitoring Dashboard"])
@@ -458,6 +466,274 @@ _UDP_CARRIED_PROTOCOLS = frozenset({"UDP", "DNS"})
 _IP_CARRIED_PROTOCOLS = _TCP_CARRIED_PROTOCOLS | _UDP_CARRIED_PROTOCOLS | frozenset({"ICMP", "IP"})
 _STOPPED_ACTIONS = frozenset({"Blocked", "Dropped", "Connection Refused"})
 
+_TRAFFIC_SCOPE_LABELS = {
+    "self": "Device Connected to Itself (Loopback)",
+    "lan": "Device Connected to LAN / WLAN",
+    "internet": "Device Connected to Internet",
+}
+
+
+def _clean_ip_or_host(raw: Any) -> str:
+    val = str(raw or "").strip()
+    if not val:
+        return ""
+    if " (" in val and val.endswith(")"):
+        # Handle "example.com (1.2.3.4)" by extracting the IP inside parentheses if present
+        inner = val.rsplit("(", 1)[1][:-1].strip()
+        if inner:
+            val = inner
+    val = val.strip("[]")
+    if "%" in val:
+        val = val.split("%", 1)[0]
+    return val.lower()
+
+
+def _classify_peer_target(peer_raw: str) -> str:
+    peer = _clean_ip_or_host(peer_raw)
+    if peer in ("", "*", "0.0.0.0", "::", "localhost", "127.0.0.1", "::1"):
+        return "self"
+    try:
+        ip = ipaddress.ip_address(peer)
+        if ip.is_loopback or ip.is_unspecified:
+            return "self"
+        if ip.is_link_local or ip.is_multicast or ip.is_private:
+            return "lan"
+        return "internet"
+    except ValueError:
+        if peer.startswith("host:"):
+            return "self"
+        if peer.endswith((".local", ".lan", ".home", ".internal")) or "." not in peer:
+            return "lan"
+        return "internet"
+
+
+def classify_traffic_scope(
+    *,
+    source_ip: Any,
+    destination_ip: Any,
+    direction: str = "outbound",
+    website_domain: Any = "",
+    connection_state: str = "",
+) -> tuple[str, str]:
+    """Classify a connection or event into 'self' (loopback/local), 'lan' (LAN/WLAN), or 'internet' (WAN)."""
+    src = _clean_ip_or_host(source_ip)
+    dst = _clean_ip_or_host(destination_ip)
+    dom = _clean_ip_or_host(website_domain)
+    state_up = str(connection_state or "").upper()
+
+    if state_up == "LISTEN" and dst in ("", "*"):
+        return "self", _TRAFFIC_SCOPE_LABELS["self"]
+
+    if src and dst and src == dst:
+        return "self", _TRAFFIC_SCOPE_LABELS["self"]
+
+    if direction == "inbound":
+        peer = src if src not in ("", "*", "0.0.0.0", "::") else (dst or dom)
+    else:
+        if dst not in ("", "*", "0.0.0.0", "::"):
+            peer = dst
+        elif dom and not dom.startswith("host:"):
+            peer = dom
+        else:
+            peer = src
+
+    scope = _classify_peer_target(peer)
+    return scope, _TRAFFIC_SCOPE_LABELS[scope]
+
+
+_WELL_KNOWN_DNS: dict[str, str] = {
+    "127.0.0.1": "localhost (This Device)",
+    "::1": "localhost (This Device)",
+    "localhost": "localhost (This Device)",
+    "0.0.0.0": "All Local Interfaces",
+    "::": "All Local Interfaces",
+    "*": "All Local Interfaces",
+    "8.8.8.8": "dns.google (Google DNS)",
+    "8.8.4.4": "dns.google (Google DNS)",
+    "1.1.1.1": "one.one.one.one (Cloudflare DNS)",
+    "1.0.0.1": "one.one.one.one (Cloudflare DNS)",
+    "9.9.9.9": "dns.quad9.net (Quad9 DNS)",
+    "149.112.112.112": "dns.quad9.net (Quad9 DNS)",
+    "208.67.222.222": "resolver1.opendns.com (OpenDNS)",
+    "208.67.220.220": "resolver2.opendns.com (OpenDNS)",
+}
+
+_DNS_LOCK = threading.Lock()
+_DNS_CACHE: dict[str, dict[str, Any]] = {}
+_DNS_PENDING: set[str] = set()
+_DNS_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="sentinel-rdns")
+
+
+def _extract_rdap_org(rdap_json: dict[str, Any]) -> str:
+    for ent in rdap_json.get("entities") or []:
+        roles = [str(r).lower() for r in (ent.get("roles") or [])]
+        if not any(r in ("registrant", "administrative", "technical", "abuse") for r in roles) and roles:
+            continue
+        vcard = ent.get("vcardArray")
+        if isinstance(vcard, list) and len(vcard) >= 2 and isinstance(vcard[1], list):
+            for prop in vcard[1]:
+                if isinstance(prop, list) and len(prop) >= 4 and prop[0] == "fn":
+                    val = str(prop[3] or "").strip()
+                    if val and val.lower() not in ("redacted for privacy", "privacy", "none"):
+                        return val
+        nested = _extract_rdap_org(ent)
+        if nested:
+            return nested
+    return ""
+
+
+def _peek_tls_san(ip_str: str, port: int = 443) -> str:
+    try:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        with socket.create_connection((ip_str, port), timeout=1.5) as raw_sock:
+            with ctx.wrap_socket(raw_sock) as tls_sock:
+                cert = tls_sock.getpeercert() or {}
+                for kind, val in cert.get("subjectAltName") or ():
+                    if kind == "DNS" and val:
+                        return str(val).strip()
+                for rdn in cert.get("subject") or ():
+                    for k, v in rdn:
+                        if k == "commonName" and v:
+                            return str(v).strip()
+    except Exception:
+        pass
+    return ""
+
+
+def _bg_resolve_ip(ip_str: str, *, is_public: bool = False, port_hint: int | None = None) -> None:
+    ptr = ""
+    tls_cn = ""
+    org = ""
+    country = ""
+    net_name = ""
+    try:
+        host, _aliases, _addrs = socket.gethostbyaddr(ip_str)
+        if host and host.strip() and host.strip().lower() != ip_str.lower():
+            ptr = host.strip()
+    except Exception:
+        ptr = ""
+
+    if is_public:
+        if port_hint == 443 and not ptr:
+            tls_cn = _peek_tls_san(ip_str, 443)
+        try:
+            sess = requests.Session()
+            sess.trust_env = False
+            resp = sess.get(
+                f"https://rdap.arin.net/registry/ip/{ip_str}",
+                headers={"Accept": "application/rdap+json, application/json"},
+                timeout=2.5,
+                allow_redirects=True,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                net_name = str(data.get("name") or "").strip()
+                country = str(data.get("country") or "").strip()
+                org = _extract_rdap_org(data)
+            sess.close()
+        except Exception:
+            pass
+
+    has_info = bool(ptr or tls_cn or org or net_name)
+    ttl_ts = time.monotonic() + (600.0 if has_info else 60.0)
+    with _DNS_LOCK:
+        _DNS_CACHE[ip_str] = {
+            "ptr": ptr,
+            "tls_cn": tls_cn,
+            "org": org,
+            "country": country,
+            "net_name": net_name,
+            "expires_at": ttl_ts,
+        }
+        _DNS_PENDING.discard(ip_str)
+
+
+def _format_enriched_label(info: dict[str, Any], *, is_private: bool) -> str:
+    ptr = str(info.get("ptr") or "").strip()
+    tls_cn = str(info.get("tls_cn") or "").strip()
+    org = str(info.get("org") or "").strip()
+    country = str(info.get("country") or "").strip()
+    net_name = str(info.get("net_name") or "").strip()
+
+    primary = ptr or tls_cn
+    owner = org or net_name
+    suffix = f" ({country})" if country else ""
+
+    if primary and owner and owner.lower() not in primary.lower():
+        return f"{primary} · {owner}{suffix}"
+    if primary:
+        return f"{primary}{suffix}"
+    if owner:
+        return f"{owner}{suffix}"
+    return "Private LAN Host" if is_private else "External Host"
+
+
+def resolve_readable_host(
+    raw_target: Any,
+    *,
+    website_domain: Any = "",
+    lan_host_map: dict[str, str] | None = None,
+    port_hint: int | None = None,
+    allow_external_lookup: bool = True,
+    intel_map: dict[str, dict[str, Any]] | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Convert an IP address into a readable DNS/org/TLS label without blocking the request thread."""
+    cleaned = _clean_ip_or_host(raw_target)
+    intel = (intel_map or {}).get(cleaned) or {}
+    rep = str(intel.get("reputation") or "").strip()
+
+    if cleaned in _WELL_KNOWN_DNS:
+        label = _WELL_KNOWN_DNS[cleaned]
+        return label, {"ptr": label, "reputation": rep}
+
+    if lan_host_map and cleaned in lan_host_map:
+        label = lan_host_map[cleaned]
+        return label, {"ptr": label, "reputation": rep}
+
+    dom = str(website_domain or "").strip()
+    if dom and not dom.lower().startswith("host:") and _clean_ip_or_host(dom) != cleaned:
+        return dom, {"ptr": dom, "reputation": rep}
+
+    try:
+        ip = ipaddress.ip_address(cleaned)
+    except ValueError:
+        raw_str = str(raw_target or "").strip()
+        return raw_str or "-", {"reputation": rep}
+
+    if ip.is_loopback:
+        return "localhost (This Device)", {"ptr": "localhost", "reputation": rep}
+    if ip.is_unspecified:
+        return "All Local Interfaces", {"ptr": "0.0.0.0", "reputation": rep}
+
+    is_priv = bool(ip.is_private or ip.is_link_local or ip.is_multicast)
+    is_pub = not is_priv
+    now_mono = time.monotonic()
+
+    with _DNS_LOCK:
+        cached = _DNS_CACHE.get(cleaned)
+        if cached and now_mono < float(cached.get("expires_at") or 0):
+            label = _format_enriched_label(cached, is_private=is_priv)
+            if rep and rep.lower() not in ("unknown", "clean", ""):
+                label = f"{label} [{rep}]"
+            return label, {**cached, "reputation": rep}
+        if (
+            allow_external_lookup
+            and cleaned not in _DNS_PENDING
+            and os.getenv("SENTINEL_DISABLE_BG_DNS", "0") != "1"
+        ):
+            _DNS_PENDING.add(cleaned)
+            try:
+                _DNS_EXECUTOR.submit(_bg_resolve_ip, cleaned, is_public=is_pub, port_hint=port_hint)
+            except Exception:
+                _DNS_PENDING.discard(cleaned)
+
+    fallback = "Private LAN Host" if is_priv else "External Host"
+    if rep and rep.lower() not in ("unknown", "clean", ""):
+        fallback = f"{fallback} [{rep}]"
+    return fallback, {"reputation": rep}
+
 
 @router.get("/overview")
 def get_attack_monitoring_overview(
@@ -528,7 +804,43 @@ def get_attack_monitoring_overview(
             )
         except Exception:
             active_tunnels = []
+        try:
+            lan_rows = db.fetchall(
+                "SELECT ip_address, hostname, manufacturer FROM lan_devices WHERE org_id = ?",
+                (org_id,),
+            )
+        except Exception:
+            lan_rows = []
+        try:
+            ti_rows = db.fetchall(
+                "SELECT indicator, reputation, provider, reason FROM threat_intel_entries WHERE org_id = ?",
+                (org_id,),
+            )
+        except Exception:
+            ti_rows = []
+        try:
+            uni_row = db.fetchone(
+                "SELECT force_offline FROM unified_security_configs WHERE org_id = ?",
+                (org_id,),
+            )
+            allow_external_lookup = not bool(uni_row and uni_row.get("force_offline"))
+        except Exception:
+            allow_external_lookup = True
     org_name = str(org_row["name"]) if org_row else f"Org {org_id}"
+    intel_map = {
+        _clean_ip_or_host(tr.get("indicator")): tr
+        for tr in ti_rows
+        if tr.get("indicator")
+    }
+    lan_host_map: dict[str, str] = {}
+    for lr in lan_rows:
+        ip_k = _clean_ip_or_host(lr.get("ip_address"))
+        hn = str(lr.get("hostname") or "").strip()
+        mfr = str(lr.get("manufacturer") or "").strip()
+        if ip_k and hn and hn.lower() != "unknown":
+            lan_host_map[ip_k] = f"{hn} ({mfr})" if mfr and mfr.lower() != "unknown" else hn
+        elif ip_k and mfr and mfr.lower() != "unknown":
+            lan_host_map[ip_k] = f"{mfr} Device"
 
     pending_ips: set[str] = set()
     for r in pending_recs:
@@ -651,6 +963,28 @@ def get_attack_monitoring_overview(
             else "WAF Engine"
         )
         ev_conf = float(ev.get("confidence") or 0.0) or round(min(0.99, max(0.2, raw_score / 100.0)), 2)
+        ev_scope, ev_scope_label = classify_traffic_scope(
+            source_ip=src_ip,
+            destination_ip=dst_ip,
+            direction=direction,
+            website_domain=domain,
+            connection_state=str(ev.get("connection_state") or ""),
+        )
+        ev_src_dns, _ = resolve_readable_host(
+            src_ip,
+            lan_host_map=lan_host_map,
+            port_hint=src_port,
+            allow_external_lookup=allow_external_lookup,
+            intel_map=intel_map,
+        )
+        ev_dst_dns, ev_dst_info = resolve_readable_host(
+            dst_ip,
+            website_domain=domain,
+            lan_host_map=lan_host_map,
+            port_hint=dst_port,
+            allow_external_lookup=allow_external_lookup,
+            intel_map=intel_map,
+        )
 
         all_records.append({
             "id": f"live-{ev['id']}",
@@ -670,6 +1004,11 @@ def get_attack_monitoring_overview(
             "application": str(ev.get("application") or "Unknown"),
             "layer": layer,
             "direction": direction,
+            "traffic_scope": ev_scope,
+            "traffic_scope_label": ev_scope_label,
+            "source_dns": ev_src_dns,
+            "destination_dns": ev_dst_dns,
+            "destination_host_info": ev_dst_info,
             "source_ip": src_ip,
             "destination_ip": dst_ip,
             "source_port": src_port,
@@ -954,6 +1293,28 @@ def get_attack_monitoring_overview(
             continue
         if protocol != "all" and proto_upper not in ("IP", "IPV4", "TCP", "HTTPS"):
             continue
+        t_dst_label = t_dom if not t_rem or t_rem == t_dom else f"{t_dom} ({t_rem})"
+        t_scope, t_scope_label = classify_traffic_scope(
+            source_ip=t_src,
+            destination_ip=t_rem or t_dom,
+            direction="outbound",
+            website_domain=t_dom,
+            connection_state="ESTABLISHED",
+        )
+        t_src_dns, _ = resolve_readable_host(
+            t_src,
+            lan_host_map=lan_host_map,
+            allow_external_lookup=allow_external_lookup,
+            intel_map=intel_map,
+        )
+        t_dst_dns, t_dst_info = resolve_readable_host(
+            t_rem or t_dom,
+            website_domain=t_dom,
+            lan_host_map=lan_host_map,
+            port_hint=t_port,
+            allow_external_lookup=allow_external_lookup,
+            intel_map=intel_map,
+        )
         tunnel_row = {
             "id": f"tunnel-{t['id']}",
             "event_id": None,
@@ -972,8 +1333,13 @@ def get_attack_monitoring_overview(
             "application": "Browser / Proxy Client",
             "layer": "Application Layer",
             "direction": "outbound",
+            "traffic_scope": t_scope,
+            "traffic_scope_label": t_scope_label,
+            "source_dns": t_src_dns,
+            "destination_dns": t_dst_dns,
+            "destination_host_info": t_dst_info,
             "source_ip": t_src,
-            "destination_ip": t_dom if not t_rem or t_rem == t_dom else f"{t_dom} ({t_rem})",
+            "destination_ip": t_dst_label,
             "source_port": t_sport,
             "destination_port": t_port,
             "timestamp": str(t.get("started_at") or now.isoformat()),
@@ -1054,6 +1420,29 @@ def get_attack_monitoring_overview(
             s_direction = "inbound" if s_state in ("LISTEN", "SYN_RCVD") else "outbound"
             # Never claim HTTPS packet inspection solely from socket port 443!
             port_hint = f"Port {r_port or l_port} (Uninspected)" if (r_port in (443, 80, 53, 22, 21, 25) or l_port in (443, 80, 53, 22, 21, 25)) else "Unknown"
+            sock_src_ip = str(s.get("remote_addr") if s_state == "SYN_RCVD" else s.get("local_addr") or "127.0.0.1")
+            sock_dst_ip = str(s.get("local_addr") if s_state == "SYN_RCVD" else s.get("remote_addr") or "*")
+            sock_scope, sock_scope_label = classify_traffic_scope(
+                source_ip=sock_src_ip,
+                destination_ip=sock_dst_ip,
+                direction=s_direction,
+                website_domain=f"host:{s.get('process_name')}",
+                connection_state=s_state,
+            )
+            sock_src_dns, _ = resolve_readable_host(
+                sock_src_ip,
+                lan_host_map=lan_host_map,
+                port_hint=l_port,
+                allow_external_lookup=allow_external_lookup,
+                intel_map=intel_map,
+            )
+            sock_dst_dns, sock_dst_info = resolve_readable_host(
+                sock_dst_ip,
+                lan_host_map=lan_host_map,
+                port_hint=r_port or l_port,
+                allow_external_lookup=allow_external_lookup,
+                intel_map=intel_map,
+            )
             sock_row = {
                 "id": f"socket-{idx}",
                 "event_id": None,
@@ -1073,8 +1462,13 @@ def get_attack_monitoring_overview(
                 "application": str(s.get("process_name") or "Unknown"),
                 "layer": "Transport Layer",
                 "direction": s_direction,
-                "source_ip": str(s.get("remote_addr") if s_state == "SYN_RCVD" else s.get("local_addr") or "127.0.0.1"),
-                "destination_ip": str(s.get("local_addr") if s_state == "SYN_RCVD" else s.get("remote_addr") or "*"),
+                "traffic_scope": sock_scope,
+                "traffic_scope_label": sock_scope_label,
+                "source_dns": sock_src_dns,
+                "destination_dns": sock_dst_dns,
+                "destination_host_info": sock_dst_info,
+                "source_ip": sock_src_ip,
+                "destination_ip": sock_dst_ip,
                 "source_port": r_port if s_state == "SYN_RCVD" else l_port,
                 "destination_port": l_port if s_state == "SYN_RCVD" else (r_port if r_port > 0 else None),
                 "timestamp": telemetry.get("scanned_at") or now.isoformat(),
@@ -1115,11 +1509,34 @@ def get_attack_monitoring_overview(
     elif source_lower != "events":
         live_traffic_rows.extend(live_socket_rows)
 
+    active_connections.sort(key=lambda r: _parse_utc(r.get("timestamp")), reverse=True)
+    live_traffic_rows.sort(key=lambda r: _parse_utc(r.get("timestamp")), reverse=True)
+
     total_traffic = len(live_traffic_rows)
     total_pages = max(1, (total_traffic + page_size - 1) // page_size)
     effective_page = min(page, total_pages)
     start_idx = (effective_page - 1) * page_size
     paged_traffic = live_traffic_rows[start_idx : start_idx + page_size]
+
+    section_defs = (
+        ("self", "Device Connected to Itself", "Loopback (127.0.0.1 / ::1), localhost IPC, and local host listeners."),
+        ("lan", "Device Connected to LAN / WLAN", "Local network peers, Wi-Fi / Ethernet router & private subnet traffic (RFC1918 / link-local)."),
+        ("internet", "Device Connected to Internet", "External public IPv4/IPv6 WAN connections, websites, and open HTTPS proxy tunnels."),
+    )
+    network_traffic_sections: dict[str, dict[str, Any]] = {}
+    for s_key, s_title, s_sub in section_defs:
+        s_active = [r for r in active_connections if r.get("traffic_scope") == s_key]
+        s_all = [r for r in live_traffic_rows if r.get("traffic_scope") == s_key]
+        network_traffic_sections[s_key] = {
+            "key": s_key,
+            "title": s_title,
+            "subtitle": s_sub,
+            "active_count": len(s_active),
+            "total_count": len(s_all),
+            "blocked_count": sum(1 for r in s_all if r.get("firewall_action") in _STOPPED_ACTIONS),
+            "active_connections": s_active[:100],
+            "recent_traffic": s_all[:100],
+        }
 
     # Per-site / per-host breakdown
     site_rollups: dict[str, dict[str, Any]] = {}
@@ -1253,6 +1670,7 @@ def get_attack_monitoring_overview(
             "security_health": health_ind,
             "health_detail": health_snapshot["status_note"],
             "security_posture": "Elevated" if confirmed_attacks_count > 0 or active_incidents else ("Watch" if suspicious_events else "Normal"),
+            "system_scorecard": compute_system_scorecard(org_id, health_snapshot=health_snapshot),
             "recent_incidents": incidents_rows[:8],
             "monitoring_coverage": {
                 "implemented": sum(1 for m in enterprise_matrix if m["implementation_status"] == "Fully Implemented"),
@@ -1281,6 +1699,7 @@ def get_attack_monitoring_overview(
         "protocols": protocols_out,
         "connection_protocols": conn_proto_out,
         "active_connections": active_connections[:200],
+        "network_traffic_sections": network_traffic_sections,
         "detection_matrix": matrix_rows,
         "enterprise_matrix": enterprise_matrix,
         "detected_attacks": attack_records[:500],

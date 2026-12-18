@@ -13,6 +13,7 @@ from app.modules import (
     audit_logs,
     auth,
     automated_response,
+    dlp_bridge,
     firebase_bridge,
     firewall_settings,
     gateway_api,
@@ -42,9 +43,11 @@ async def lifespan(_app: FastAPI):
     init_db()
     system_monitor.start_background_monitor()
     firebase_bridge.start_background_firebase_sync()
+    dlp_bridge.start_background_dlp_sync()
     try:
         yield
     finally:
+        dlp_bridge.stop_background_dlp_sync()
         firebase_bridge.stop_background_firebase_sync()
         system_monitor.stop_background_monitor()
 
@@ -99,6 +102,7 @@ def create_app() -> FastAPI:
     app.include_router(system_health.router)
     app.include_router(audit_logs.router)
     app.include_router(firebase_bridge.router)
+    app.include_router(dlp_bridge.router)
 
     return app
 

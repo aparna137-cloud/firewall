@@ -525,6 +525,18 @@ def init_db(database_url: str | None = None) -> None:
             created_at TIMESTAMP DEFAULT {ts_default}
         )
         """,
+        f"""
+        CREATE TABLE IF NOT EXISTS dlp_sync_items (
+            id {pk},
+            org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            item_type TEXT NOT NULL,
+            dlp_item_id INTEGER NOT NULL,
+            sentinel_event_id INTEGER,
+            sentinel_incident_id INTEGER,
+            synced_at TIMESTAMP DEFAULT {ts_default},
+            UNIQUE(org_id, item_type, dlp_item_id)
+        )
+        """,
     ]
 
     with get_db(url) as db:
@@ -577,6 +589,7 @@ def init_db(database_url: str | None = None) -> None:
         "CREATE INDEX IF NOT EXISTS idx_inc_org_status ON security_incidents(org_id, status)",
         "CREATE INDEX IF NOT EXISTS idx_audit_org_created ON audit_logs(org_id, created_at)",
         "CREATE INDEX IF NOT EXISTS idx_notif_org_created ON notifications(org_id, created_at)",
+        "CREATE INDEX IF NOT EXISTS idx_dlp_sync_org_type ON dlp_sync_items(org_id, item_type, dlp_item_id)",
     ]
     for idx_sql in indexes:
         try:

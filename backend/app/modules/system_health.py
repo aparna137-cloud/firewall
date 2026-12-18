@@ -111,6 +111,212 @@ def _probe_port(host: str, port: int) -> bool:
         return False
 
 
+def _windows_system_proxy_status() -> dict[str, Any]:
+    """Read Windows WinINET Manual Proxy status without modifying registry."""
+    if os.name != "nt":
+        return {"supported": False, "enabled": None, "server": ""}
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+        ) as key:
+            enabled_val, _ = winreg.QueryValueEx(key, "ProxyEnable")
+            try:
+                server_val, _ = winreg.QueryValueEx(key, "ProxyServer")
+            except OSError:
+                server_val = ""
+            return {
+                "supported": True,
+                "enabled": bool(int(enabled_val)),
+                "server": str(server_val or ""),
+            }
+    except Exception:
+        return {"supported": False, "enabled": None, "server": ""}
+
+
+def compute_system_scorecard(
+    org_id: int,
+    health_snapshot: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute a real, evidence-backed 0-100 System Security Scorecard for the dashboard."""
+    snap = health_snapshot or compute_system_health(org_id)
+    services = snap.get("services") or {}
+    resources = snap.get("resources") or {}
+
+    fw_mode = "blocking"
+    enabled_rules = 0
+    phishing_on = False
+    malware_on = False
+    blocked_cats: list[str] = []
+    open_crit_inc = 0
+    open_high_inc = 0
+    unack_crit_notif = 0
+
+    try:
+        with get_db() as db:
+            fw = db.fetchone("SELECT mode FROM firewall_configs WHERE org_id = ?", (org_id,))
+            if fw:
+                fw_mode = str(fw.get("mode") or "blocking").lower()
+            rc = db.fetchone(
+                "SELECT COUNT(*) AS cnt FROM firewall_rules WHERE org_id = ? AND enabled = 1",
+                (org_id,),
+            )
+            enabled_rules = int(rc["cnt"]) if rc else 0
+
+            wc = db.fetchone(
+                "SELECT phishing_protection_enabled, malware_protection_enabled, blocked_categories_json FROM web_control_policies WHERE org_id = ?",
+                (org_id,),
+            )
+            if wc:
+                phishing_on = bool(wc.get("phishing_protection_enabled"))
+                malware_on = bool(wc.get("malware_protection_enabled"))
+                import json
+
+                blocked_cats = json.loads(wc.get("blocked_categories_json") or "[]")
+
+            ci = db.fetchone(
+                """
+                SELECT
+                    SUM(CASE WHEN UPPER(severity) = 'CRITICAL' THEN 1 ELSE 0 END) AS crit_cnt,
+                    SUM(CASE WHEN UPPER(severity) = 'HIGH' THEN 1 ELSE 0 END) AS high_cnt
+                FROM security_incidents
+                WHERE org_id = ? AND status IN ('New', 'Under Investigation', 'Escalated')
+                """,
+                (org_id,),
+            )
+            if ci:
+                open_crit_inc = int(ci.get("crit_cnt") or 0)
+                open_high_inc = int(ci.get("high_cnt") or 0)
+
+            cn = db.fetchone(
+                "SELECT COUNT(*) AS cnt FROM notifications WHERE org_id = ? AND acknowledged = 0 AND UPPER(severity) = 'CRITICAL'",
+                (org_id,),
+            )
+            unack_crit_notif = int(cn["cnt"]) if cn else 0
+    except Exception:
+        pass
+
+    # 1. Firewall Mode & WAF Rules (25 pts)
+    waf_score = 0
+    if fw_mode == "blocking" and enabled_rules > 0:
+        waf_score = 25
+        waf_status = "Good"
+        waf_detail = f"Blocking mode active with {enabled_rules} enabled WAF rule(s)."
+        waf_hint = ""
+    elif fw_mode == "monitoring" and enabled_rules > 0:
+        waf_score = 15
+        waf_status = "Fair"
+        waf_detail = f"Monitoring-only mode ({enabled_rules} rule(s) logging without blocking)."
+        waf_hint = "Switch Firewall Mode to Blocking in the top bar for active protection."
+    else:
+        waf_score = 5 if enabled_rules == 0 and fw_mode == "blocking" else 0
+        waf_status = "Needs Attention"
+        waf_detail = "No active WAF rules enabled."
+        waf_hint = "Enable OWASP CRS rules in Firewall Management."
+
+    # 2. Web Filtering & Proxy Enforcement (20 pts)
+    proxy_up = (services.get("waf_proxy") or {}).get("status") == "Running"
+    win_proxy = _windows_system_proxy_status()
+    proxy_score = 0
+    if proxy_up:
+        proxy_score += 8
+    if phishing_on and malware_on:
+        proxy_score += 6
+    elif phishing_on or malware_on or blocked_cats:
+        proxy_score += 3
+    if win_proxy.get("supported"):
+        if win_proxy.get("enabled"):
+            proxy_score += 6
+            proxy_hint = "" if (proxy_up and phishing_on and malware_on) else "Enable Phishing & Malware protection in URL Scanner."
+        else:
+            proxy_hint = "Windows System Proxy is OFF — turn on Manual Proxy (127.0.0.1:8080) to filter browser traffic."
+    else:
+        proxy_score += 6 if proxy_up else 0
+        proxy_hint = "" if proxy_up else "Start SentinelWAF proxy (127.0.0.1:8080)."
+    proxy_status = "Good" if proxy_score >= 17 else ("Fair" if proxy_score >= 10 else "Needs Attention")
+    proxy_detail = (
+        f"Proxy {'Running' if proxy_up else 'Stopped'}"
+        + (f" · Windows Proxy {'ON' if win_proxy.get('enabled') else 'OFF'}" if win_proxy.get("supported") else "")
+        + f" · {len(blocked_cats)} blocked categor{'y' if len(blocked_cats) == 1 else 'ies'}"
+    )
+
+    # 3. Host OS Socket & Firewall Visibility (20 pts)
+    sock_active = (services.get("socket_monitor") or {}).get("status") == "Active"
+    host_score = 20 if sock_active else 8
+    host_status = "Good" if sock_active else "Fair"
+    host_detail = (services.get("socket_monitor") or {}).get("detail") or "Host socket monitor"
+    host_hint = "" if sock_active else "Run SentinelWAF locally on host OS for full socket visibility."
+
+    # 4. Threat & Incident Posture (20 pts)
+    deductions = (open_crit_inc * 7) + (open_high_inc * 4) + (unack_crit_notif * 2)
+    threat_score = max(0, 20 - deductions)
+    threat_status = "Good" if threat_score >= 16 else ("Fair" if threat_score >= 10 else "Needs Attention")
+    threat_detail = f"{open_crit_inc} critical & {open_high_inc} high open incident(s) · {unack_crit_notif} unacked critical alert(s)."
+    threat_hint = (
+        "Review and resolve open Critical/High incidents in Incident Management."
+        if (open_crit_inc + open_high_inc) > 0
+        else ""
+    )
+
+    # 5. System Resources & Sidecar Health (15 pts)
+    db_healthy = (services.get("database") or {}).get("status") == "Healthy"
+    cpu_pct = resources.get("cpu_percent")
+    mem_pct = (resources.get("memory") or {}).get("used_percent")
+    disk_pct = (resources.get("disk") or {}).get("used_percent")
+    res_score = 15
+    if not db_healthy:
+        res_score -= 10
+    if cpu_pct is not None and cpu_pct >= 85:
+        res_score -= 4
+    if mem_pct is not None and mem_pct >= 85:
+        res_score -= 4
+    if disk_pct is not None and disk_pct >= 90:
+        res_score -= 3
+    res_score = max(0, res_score)
+    res_status = "Good" if res_score >= 12 else ("Fair" if res_score >= 8 else "Needs Attention")
+    res_detail = (
+        f"DB: {(services.get('database') or {}).get('status', 'Unknown')}"
+        + (f" · CPU {cpu_pct}%" if cpu_pct is not None else "")
+        + (f" · RAM {mem_pct}%" if mem_pct is not None else "")
+        + (f" · Disk {disk_pct}%" if disk_pct is not None else "")
+    )
+    res_hint = "" if res_score >= 12 else "Check System Health for high CPU, RAM, or disk usage."
+
+    total_score = max(0, min(100, waf_score + proxy_score + host_score + threat_score + res_score))
+    if total_score >= 90:
+        grade, rating = "A", "Excellent"
+    elif total_score >= 75:
+        grade, rating = "B", "Good"
+    elif total_score >= 60:
+        grade, rating = "C", "Fair"
+    elif total_score >= 40:
+        grade, rating = "D", "Needs Attention"
+    else:
+        grade, rating = "F", "Critical"
+
+    categories = [
+        {"key": "waf", "name": "Firewall & WAF Rules", "score": waf_score, "max_score": 25, "status": waf_status, "detail": waf_detail, "action_hint": waf_hint, "target_page": "policies"},
+        {"key": "proxy", "name": "Web Filtering & Proxy", "score": proxy_score, "max_score": 20, "status": proxy_status, "detail": proxy_detail, "action_hint": proxy_hint, "target_page": "webcontrol"},
+        {"key": "host", "name": "Host & Socket Visibility", "score": host_score, "max_score": 20, "status": host_status, "detail": host_detail, "action_hint": host_hint, "target_page": "connections"},
+        {"key": "threats", "name": "Incident & Threat Posture", "score": threat_score, "max_score": 20, "status": threat_status, "detail": threat_detail, "action_hint": threat_hint, "target_page": "incidents"},
+        {"key": "resources", "name": "System Resources & DB", "score": res_score, "max_score": 15, "status": res_status, "detail": res_detail, "action_hint": res_hint, "target_page": "system-health"},
+    ]
+    recommendations = [c["action_hint"] for c in categories if c["action_hint"]]
+
+    return {
+        "score": total_score,
+        "max_score": 100,
+        "grade": grade,
+        "rating": rating,
+        "windows_proxy": win_proxy,
+        "categories": categories,
+        "recommendations": recommendations,
+        "evaluated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 def compute_system_health(org_id: int) -> dict[str, Any]:
     """Build real firewall health metrics separate from threat severity."""
     settings = get_settings()

@@ -306,7 +306,7 @@ def evaluate_proxy_request(
 
     allowlist = {ip.strip().lower() for ip in state["ip_allowlist"]}
     blocklist = {entry.strip().lower() for entry in state["ip_blocklist"]}
-    if source_ip.strip().lower() not in allowlist and source_ip.strip().lower() in blocklist:
+    if not _is_loopback(source_ip) and source_ip.strip().lower() not in allowlist and source_ip.strip().lower() in blocklist:
         return {
             "allowed": False,
             "action": "blocked",
@@ -342,12 +342,36 @@ def evaluate_proxy_request(
     return decision
 
 
-def _relay_sockets(client_sock: socket.socket, upstream_sock: socket.socket) -> None:
+def _configure_tunnel_socket(sock: socket.socket) -> None:
+    """Clear connect timeout and enable TCP_NODELAY/SO_KEEPALIVE for HTTP/2 and gRPC streams."""
+    try:
+        sock.settimeout(None)
+    except OSError:
+        pass
+    try:
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    except OSError:
+        pass
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    except OSError:
+        pass
+
+
+def _relay_sockets(
+    client_sock: socket.socket,
+    upstream_sock: socket.socket,
+    initial_client_bytes: bytes = b"",
+) -> None:
     """Bidirectionally relay TCP traffic for an established CONNECT tunnel."""
+    _configure_tunnel_socket(client_sock)
+    _configure_tunnel_socket(upstream_sock)
     sockets = [client_sock, upstream_sock]
     try:
+        if initial_client_bytes:
+            upstream_sock.sendall(initial_client_bytes)
         while sockets:
-            readable, _, exceptional = select.select(sockets, [], sockets, 60.0)
+            readable, _, exceptional = select.select(sockets, [], sockets, 300.0)
             if exceptional or not readable:
                 break
             for sock in readable:
@@ -587,7 +611,7 @@ class SentinelProxyHandler(BaseHTTPRequestHandler):
         # Inspect non-control-plane HTTP requests against rate limiting & WAF attack rules
         if not _is_control_plane(host, port):
             state = decision.get("state") or {}
-            if decision.get("org_id") is not None:
+            if decision.get("org_id") is not None and not _is_loopback(src_ip):
                 rate_res = get_rate_limiter().check_ip_and_rate(
                     org_id=int(decision["org_id"]),
                     source_ip=src_ip,

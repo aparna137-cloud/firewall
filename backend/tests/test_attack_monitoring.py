@@ -193,3 +193,146 @@ def test_attack_monitoring_overview_consistency_protocols_matrix_and_filters(cli
     sockets_only = client.get("/api/attack-monitoring/overview?source=sockets", headers=headers).json()
     assert sockets_only["live_traffic"]["total"] == 1
     assert sockets_only["live_traffic"]["items"][0]["attack_name"] == "Active System Socket"
+
+
+def test_network_monitoring_three_traffic_sections(client, monkeypatch):
+    monkeypatch.setenv("SENTINEL_DISABLE_BG_DNS", "1")
+    reg = register_and_login(client, "net-zones@test.com")
+    headers = {"Authorization": f"Bearer {reg['access_token']}"}
+
+    monkeypatch.setattr(
+        "app.modules.attack_monitoring.collect_system_telemetry",
+        lambda: {
+            "telemetry_available": True,
+            "connections": [
+                {
+                    "protocol": "TCP",
+                    "local_addr": "127.0.0.1",
+                    "local_port": 5173,
+                    "remote_addr": "127.0.0.1",
+                    "remote_port": 50120,
+                    "state": "ESTABLISHED",
+                    "pid": 1001,
+                    "process_name": "node.exe",
+                },
+                {
+                    "protocol": "TCP",
+                    "local_addr": "0.0.0.0",
+                    "local_port": 8000,
+                    "remote_addr": "*",
+                    "remote_port": 0,
+                    "state": "LISTEN",
+                    "pid": 1002,
+                    "process_name": "python.exe",
+                },
+                {
+                    "protocol": "TCP",
+                    "local_addr": "192.168.1.25",
+                    "local_port": 52110,
+                    "remote_addr": "192.168.1.1",
+                    "remote_port": 80,
+                    "state": "ESTABLISHED",
+                    "pid": 1003,
+                    "process_name": "chrome.exe",
+                },
+                {
+                    "protocol": "TCP",
+                    "local_addr": "192.168.1.25",
+                    "local_port": 52115,
+                    "remote_addr": "8.8.8.8",
+                    "remote_port": 443,
+                    "state": "ESTABLISHED",
+                    "pid": 1003,
+                    "process_name": "chrome.exe",
+                },
+            ],
+            "process_count": 3,
+            "scanned_at": "2026-12-18T00:00:00+00:00",
+        },
+    )
+
+    res = client.get("/api/attack-monitoring/overview?source=sockets", headers=headers)
+    assert res.status_code == 200
+    sections = res.json()["network_traffic_sections"]
+
+    assert sections["self"]["active_count"] == 1
+    assert sections["self"]["total_count"] == 2  # 127.0.0.1 ESTABLISHED + 0.0.0.0 LISTEN
+    assert sections["self"]["active_connections"][0]["destination_ip"] == "127.0.0.1"
+    assert sections["self"]["active_connections"][0]["destination_dns"] == "localhost (This Device)"
+
+    assert sections["lan"]["active_count"] == 1
+    assert sections["lan"]["total_count"] == 1
+    assert sections["lan"]["active_connections"][0]["destination_ip"] == "192.168.1.1"
+    assert sections["lan"]["active_connections"][0]["destination_dns"] == "Private LAN Host"
+
+    assert sections["internet"]["active_count"] == 1
+    assert sections["internet"]["total_count"] == 1
+    assert sections["internet"]["active_connections"][0]["destination_ip"] == "8.8.8.8"
+    assert sections["internet"]["active_connections"][0]["destination_dns"] == "dns.google (Google DNS)"
+
+
+def test_external_host_enrichment_and_newest_first_order(client, monkeypatch):
+    import time as _time
+    from app.modules import attack_monitoring as am
+
+    monkeypatch.setenv("SENTINEL_DISABLE_BG_DNS", "1")
+    with am._DNS_LOCK:
+        am._DNS_CACHE["142.250.195.46"] = {
+            "ptr": "",
+            "tls_cn": "*.google.com",
+            "org": "Google LLC",
+            "country": "US",
+            "net_name": "GOOGLE",
+            "expires_at": _time.monotonic() + 300.0,
+        }
+
+    reg = register_and_login(client, "ext-host@test.com")
+    headers = {"Authorization": f"Bearer {reg['access_token']}"}
+
+    # Older stored event
+    client.post(
+        "/api/waf/inspect",
+        json={
+            "website_domain": "shop.example.com",
+            "source_ip": "192.168.1.50",
+            "method": "GET",
+            "endpoint": "/home",
+            "query": "",
+        },
+        headers=headers,
+    )
+
+    # Newer live socket to 142.250.195.46:443
+    monkeypatch.setattr(
+        "app.modules.attack_monitoring.collect_system_telemetry",
+        lambda: {
+            "telemetry_available": True,
+            "connections": [
+                {
+                    "protocol": "TCP",
+                    "local_addr": "192.168.1.25",
+                    "local_port": 55000,
+                    "remote_addr": "142.250.195.46",
+                    "remote_port": 443,
+                    "state": "ESTABLISHED",
+                    "pid": 1003,
+                    "process_name": "chrome.exe",
+                }
+            ],
+            "process_count": 1,
+            "scanned_at": "2099-01-01T00:00:00+00:00",
+        },
+    )
+
+    res = client.get("/api/attack-monitoring/overview", headers=headers)
+    assert res.status_code == 200
+    internet_sec = res.json()["network_traffic_sections"]["internet"]
+    assert internet_sec["recent_traffic"][0]["destination_ip"] == "142.250.195.46"
+    assert internet_sec["recent_traffic"][0]["destination_dns"] == "*.google.com · Google LLC (US)"
+    assert internet_sec["recent_traffic"][0]["destination_host_info"]["org"] == "Google LLC"
+
+    scorecard = res.json()["overview"]["system_scorecard"]
+    assert 0 <= scorecard["score"] <= 100
+    assert scorecard["grade"] in ("A", "B", "C", "D", "F")
+    assert len(scorecard["categories"]) == 5
+    assert sum(c["max_score"] for c in scorecard["categories"]) == 100

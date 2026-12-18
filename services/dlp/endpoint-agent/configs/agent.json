@@ -1,0 +1,8 @@
+{
+  "agent_name": "ZPLUS-DLP",
+  "agent_version": "0.1.0",
+  "backend_url": "http://127.0.0.1:8001",
+  "heartbeat_interval_seconds": 60,
+  "policy_sync_interval_seconds": 300,
+  "log_level": "info"
+}

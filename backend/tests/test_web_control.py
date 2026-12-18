@@ -394,6 +394,62 @@ def test_local_forward_proxy_allows_normal_traffic_and_blocks_policy_matches(cli
         origin.server_close()
 
 
+def test_proxy_does_not_block_loopback_or_legitimate_ai_domains(client):
+    import socket
+    from app.proxy_server import _configure_tunnel_socket, evaluate_proxy_request
+
+    state = {
+        "org_id": 1,
+        "mode": "blocking",
+        "rate_limit_requests": 60,
+        "rate_limit_window_seconds": 60,
+        "ip_block_duration_seconds": 300,
+        "ip_allowlist": [],
+        "ip_blocklist": ["127.0.0.1"],  # Even if 127.0.0.1 is in blocklist, local workstation must not be self-blocked
+        "blocked_ports": [],
+        "auto_response_enabled": True,
+        "auto_ban_high_risk_ips": False,
+        "rules": [],
+        "policy": {
+            "url_mode": "blacklist",
+            "url_whitelist": [],
+            "url_blacklist": [],
+            "blocked_categories": ["adult", "gambling", "malware_phishing"],
+            "blocked_apps": [],
+            "https_inspection_enabled": True,
+            "https_legal_consent": True,
+            "malware_protection_enabled": True,
+            "block_dangerous_downloads": True,
+            "blocked_extensions": [".exe", ".ps1"],
+            "phishing_protection_enabled": True,
+            "access_rules": [],
+            "bandwidth_limit_mbps": 50,
+            "max_download_mb": 100,
+            "limit_streaming": False,
+            "priority_domains": [],
+        },
+    }
+
+    for domain in ("daily-cloudcode-pa.googleapis.com", "aicode.googleapis.com", "generativelanguage.googleapis.com"):
+        dec = evaluate_proxy_request(
+            host=domain,
+            port=443,
+            target_url=f"https://{domain}/",
+            source_ip="127.0.0.1",
+            active_state=state,
+        )
+        assert dec["allowed"] is True
+
+    s1, s2 = socket.socketpair()
+    try:
+        s1.settimeout(10.0)
+        _configure_tunnel_socket(s1)
+        assert s1.gettimeout() is None
+    finally:
+        s1.close()
+        s2.close()
+
+
 def test_proxy_blocked_popup_trigger_and_cooldown(monkeypatch):
     import subprocess
 
@@ -503,3 +559,59 @@ def test_proxy_blocks_malicious_attacks_and_events_lists_every_site(client, monk
         proxy.server_close()
         origin.shutdown()
         origin.server_close()
+
+
+def test_proxy_does_not_block_loopback_or_legitimate_ai_domains(client):
+    import socket
+    from app.proxy_server import _configure_tunnel_socket, evaluate_proxy_request
+
+    state = {
+        "org_id": 1,
+        "mode": "blocking",
+        "rate_limit_requests": 60,
+        "rate_limit_window_seconds": 60,
+        "ip_block_duration_seconds": 300,
+        "ip_allowlist": [],
+        "ip_blocklist": ["127.0.0.1"],  # Even if 127.0.0.1 is in blocklist, local workstation must not be self-blocked
+        "blocked_ports": [],
+        "auto_response_enabled": True,
+        "auto_ban_high_risk_ips": False,
+        "rules": [],
+        "policy": {
+            "url_mode": "blacklist",
+            "url_whitelist": [],
+            "url_blacklist": [],
+            "blocked_categories": ["adult", "gambling", "malware_phishing"],
+            "blocked_apps": [],
+            "https_inspection_enabled": True,
+            "https_legal_consent": True,
+            "malware_protection_enabled": True,
+            "block_dangerous_downloads": True,
+            "blocked_extensions": [".exe", ".ps1"],
+            "phishing_protection_enabled": True,
+            "access_rules": [],
+            "bandwidth_limit_mbps": 50,
+            "max_download_mb": 100,
+            "limit_streaming": False,
+            "priority_domains": [],
+        },
+    }
+
+    for domain in ("daily-cloudcode-pa.googleapis.com", "aicode.googleapis.com", "generativelanguage.googleapis.com"):
+        dec = evaluate_proxy_request(
+            host=domain,
+            port=443,
+            target_url=f"https://{domain}/",
+            source_ip="127.0.0.1",
+            active_state=state,
+        )
+        assert dec["allowed"] is True
+
+    s1, s2 = socket.socketpair()
+    try:
+        s1.settimeout(10.0)
+        _configure_tunnel_socket(s1)
+        assert s1.gettimeout() is None
+    finally:
+        s1.close()
+        s2.close()

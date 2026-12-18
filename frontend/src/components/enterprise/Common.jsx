@@ -269,6 +269,29 @@ export function EnterpriseEventModal({ event, onClose, onNavigateHost, onNavigat
                     {event.destination_ip}:{event.destination_port ?? 'N/A'}
                   </dd>
                 </div>
+                {event.destination_dns && (
+                  <div>
+                    <dt className="text-[#8B6A5C]">DNS / Readable Host</dt>
+                    <dd className="font-medium text-[#7A3519] break-words">{event.destination_dns}</dd>
+                  </div>
+                )}
+                {event.destination_host_info && (event.destination_host_info.org || event.destination_host_info.tls_cn || event.destination_host_info.country || event.destination_host_info.reputation) && (
+                  <div>
+                    <dt className="text-[#8B6A5C]">External Host Intel</dt>
+                    <dd className="text-[#2D1E18] break-words">
+                      {[
+                        event.destination_host_info.org || event.destination_host_info.net_name,
+                        event.destination_host_info.country,
+                        event.destination_host_info.tls_cn ? `TLS: ${event.destination_host_info.tls_cn}` : '',
+                        event.destination_host_info.reputation && event.destination_host_info.reputation !== 'Unknown'
+                          ? `Rep: ${event.destination_host_info.reputation}`
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt className="text-[#8B6A5C]">Network / Transport / App</dt>
                   <dd className="text-[#2D1E18]">

@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/webfilter", tags=["Web Filtering & Access Contro
 IST = timezone(timedelta(hours=5, minutes=30))
 
 WEBSITE_CATEGORIES = [
-    {"id": "social_media", "label": "Social Media", "domains": ["facebook.com", "instagram.com", "twitter.com", "x.com", "tiktok.com", "reddit.com", "snapchat.com", "linkedin.com"]},
+    {"id": "social_media", "label": "Social Media", "domains": ["facebook.com", "fb.com", "fbcdn.net", "instagram.com", "cdninstagram.com", "threads.net", "twitter.com", "x.com", "t.co", "twimg.com", "tiktok.com", "reddit.com", "redd.it", "snapchat.com", "linkedin.com"]},
     {"id": "gaming", "label": "Gaming", "domains": ["crazygames.com", "roblox.com", "steampowered.com", "epicgames.com", "twitch.tv", "poki.com", "miniclip.com", "chess.com", "friv.com", "y8.com", "kongregate.com", "coolmathgames.com"]},
     {"id": "adult", "label": "Adult Content", "domains": ["pornhub.com", "xvideos.com", "xnxx.com", "onlyfans.com", "xxx"]},
     {"id": "gambling", "label": "Gambling", "domains": ["bet365.com", "draftkings.com", "pokerstars.com", "1xbet.com", "stake.com", "casino"]},

@@ -82,6 +82,13 @@ export function SecurityOverviewPage({ onNavigate, onDrillEvents }) {
   const charts = data?.charts || {};
   const coverage = data?.overview?.monitoring_coverage || {};
   const panel = data?.plain_english_panel || {};
+  const scorecard = data?.overview?.system_scorecard || null;
+
+  const gradeBadgeCls = (grade) => {
+    if (grade === 'A' || grade === 'B') return 'border-[#DBB06B] bg-[#FDF6E7] text-[#5C3D0E]';
+    if (grade === 'C') return 'border-[#FFD3AC] bg-[#FFF5EC] text-[#7A3519]';
+    return 'border-[#E06D60] bg-[#FFB5AB]/40 text-[#7A1E17]';
+  };
 
   return (
     <div className="space-y-5">
@@ -149,6 +156,105 @@ export function SecurityOverviewPage({ onNavigate, onDrillEvents }) {
         <p className="py-12 text-center text-xs text-[#8B6A5C]">Loading Security Overview...</p>
       ) : (
         <>
+          {/* System Security Scorecard */}
+          {scorecard && (
+            <div className="rounded-2xl border border-[#EED5BE] bg-[#FFFDF9] p-5 shadow-[0_4px_18px_-6px_rgba(120,66,42,0.08)] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 ${gradeBadgeCls(scorecard.grade)}`}>
+                    <span className="text-2xl font-extrabold leading-none">{scorecard.grade}</span>
+                    <span className="mt-0.5 text-[10px] font-bold">{scorecard.score}/100</span>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-bold text-[#2D1E18]">System Security Scorecard</h3>
+                      <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${gradeBadgeCls(scorecard.grade)}`}>
+                        {scorecard.rating}
+                      </span>
+                      {scorecard.windows_proxy?.supported && (
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                            scorecard.windows_proxy.enabled
+                              ? 'border-[#DBB06B] bg-[#FDF6E7] text-[#5C3D0E]'
+                              : 'border-[#E06D60] bg-[#FFB5AB]/40 text-[#7A1E17]'
+                          }`}
+                        >
+                          Windows Proxy: {scorecard.windows_proxy.enabled ? 'ON' : 'OFF'}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#6E5045]">
+                      Live score across WAF rules, Web Filtering &amp; Proxy, Host Socket visibility, Incident posture, and System Resources.
+                    </p>
+                  </div>
+                </div>
+                <div className="w-full sm:w-56 space-y-1">
+                  <div className="flex justify-between text-[11px] font-semibold text-[#5C4339]">
+                    <span>Overall System Score</span>
+                    <span>{scorecard.score}%</span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#FAF0E6] border border-[#EED5BE]">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        scorecard.score >= 75
+                          ? 'bg-gradient-to-r from-[#DBB06B] to-[#E39A7B]'
+                          : scorecard.score >= 60
+                          ? 'bg-[#FFD3AC]'
+                          : 'bg-[#E06D60]'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(0, scorecard.score))}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                {(scorecard.categories || []).map((cat) => {
+                  const pct = cat.max_score ? Math.round((cat.score / cat.max_score) * 100) : 0;
+                  const statusTone =
+                    cat.status === 'Good'
+                      ? 'text-[#5C3D0E] bg-[#FDF6E7] border-[#DBB06B]'
+                      : cat.status === 'Fair'
+                      ? 'text-[#7A3519] bg-[#FFF5EC] border-[#FFD3AC]'
+                      : 'text-[#7A1E17] bg-[#FFF0ED] border-[#FFB5AB]';
+                  return (
+                    <button
+                      key={cat.key}
+                      type="button"
+                      onClick={() => cat.target_page && onNavigate(cat.target_page)}
+                      className="rounded-xl border border-[#F3DFCE] bg-[#FAF0E6]/55 p-3 text-left transition hover:border-[#E39A7B] hover:bg-[#FFF5EC] cursor-pointer space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-[#2D1E18]">{cat.name}</span>
+                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusTone}`}>
+                          {cat.score}/{cat.max_score}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EFE0D0]">
+                        <div
+                          className="h-full rounded-full bg-[#E39A7B]"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <p className="text-[11px] text-[#6E5045] leading-snug">{cat.detail}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(scorecard.recommendations || []).length > 0 && (
+                <div className="rounded-xl border border-[#FFD3AC] bg-[#FFF7EE] px-3.5 py-2.5 text-xs text-[#6E4523] space-y-1">
+                  <p className="font-bold text-[#7A3519]">Action Items to Improve Your Score:</p>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {scorecard.recommendations.map((rec, idx) => (
+                      <li key={idx}>{rec}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* 10 Clickable KPI Cards */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <KpiCard label="1. Total Security Events" value={kpis.total_security_events ?? 0} subtitle="All recorded traffic & alerts" accent="peach" onClick={() => onDrillEvents({ timeRange })} />

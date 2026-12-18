@@ -14,6 +14,7 @@ import { ThreatIntelPage } from './pages/enterprise/ThreatIntelPage';
 import { HostProfilePage, NetworkDiscoveryPage } from './pages/enterprise/DiscoveryAndHostPages';
 import { IncidentsPage } from './pages/enterprise/IncidentsPage';
 import { FirewallPoliciesPage, SecurityAnalyticsPage } from './pages/enterprise/PoliciesAndAnalyticsPages';
+import { DlpEventsAndAlertsPage, DlpOverviewPage, DlpPoliciesPage } from './pages/enterprise/DlpPages';
 import { AuditLogsPage, NotificationsPage, SystemHealthPage } from './pages/enterprise/OperationsAndAdminPages';
 import { EnterpriseSettingsShell } from './pages/enterprise/EnterpriseSettingsShell';
 
@@ -164,6 +165,12 @@ function AppShell() {
         return <IncidentsPage initialIncidentId={selectedIncidentId} />;
       case 'policies':
         return <FirewallPoliciesPage />;
+      case 'dlp-overview':
+        return <DlpOverviewPage onNavigate={setPage} />;
+      case 'dlp-policies':
+        return <DlpPoliciesPage />;
+      case 'dlp-events':
+        return <DlpEventsAndAlertsPage onNavigate={setPage} />;
       case 'webcontrol':
         return <WebControlPage />;
       case 'analytics':

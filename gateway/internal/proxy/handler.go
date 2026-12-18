@@ -27,7 +27,7 @@ import (
 var (
 	phishingDomainRe = regexp.MustCompile(`(?i)(paypa1|g00gle|micros0ft|faceb00k|amaz0n|app1e|secure-login|verify-account|wallet-restore|update-kyc|^xn--)`)
 	categoryDomains  = map[string][]string{
-		"social_media":     {"facebook.com", "instagram.com", "twitter.com", "x.com", "tiktok.com", "reddit.com", "snapchat.com", "linkedin.com"},
+		"social_media":     {"facebook.com", "fb.com", "fbcdn.net", "instagram.com", "cdninstagram.com", "threads.net", "twitter.com", "x.com", "t.co", "twimg.com", "tiktok.com", "reddit.com", "redd.it", "snapchat.com", "linkedin.com"},
 		"gaming":           {"crazygames.com", "roblox.com", "steampowered.com", "epicgames.com", "twitch.tv", "poki.com", "miniclip.com", "chess.com", "friv.com", "y8.com", "kongregate.com", "coolmathgames.com"},
 		"adult":            {"pornhub.com", "xvideos.com", "xnxx.com", "onlyfans.com"},
 		"gambling":         {"bet365.com", "draftkings.com", "pokerstars.com", "1xbet.com", "stake.com"},
